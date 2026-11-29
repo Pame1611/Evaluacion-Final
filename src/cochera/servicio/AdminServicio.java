@@ -143,15 +143,15 @@ public class AdminServicio {
         return bd.listarTarifas();
     }
 
-    /** Cambia la tarifa por hora de un tipo de vehículo existente. Rechaza precios negativos. */
-    public Tarifa actualizarTarifa(int id, double precioHora) throws CocheraException {
+    /** Cambia la tarifa base de 12 h y el sobrecargo de un tipo existente. Rechaza precios negativos. */
+    public Tarifa actualizarTarifa(int id, double costoBase, double sobrecargoHora) throws CocheraException {
         auth.requerirAdmin();
         Tarifa tarifa = bd.buscarTarifa(id);
         if (tarifa == null) {
             throw new ValidacionException("Tarifa no encontrada.");
         }
         try {
-            tarifa.actualizarPrecio(precioHora);
+            tarifa.actualizarPrecios(costoBase, sobrecargoHora);
         } catch (IllegalArgumentException e) {
             throw new ValidacionException(e.getMessage());
         }
@@ -179,6 +179,7 @@ public class AdminServicio {
             }
             LocalDateTime salida = t.getHoraSalida() != null ? t.getHoraSalida() : p.getCreadoEn();
             long minutos = Math.max(0, FechaUtil.minutosEntre(t.getHoraEntrada(), salida));
+            double base = t.getTarifa().getCostoBase();
             filas.add(new FilaExport(
                     t.getCodigoBarras(),
                     FechaUtil.fecha(p.getCreadoEn()),
@@ -188,8 +189,8 @@ public class AdminServicio {
                     FechaUtil.fechaHora(salida),
                     (minutos / 60) + "h " + (minutos % 60) + "m",
                     minutos,
-                    t.getTarifa().getPrecioHora(),
-                    t.getCliente() == null ? "" : t.getCliente().getDni(),
+                    base,
+                    Dinero.redondear(Math.max(0, p.getMontoTotal() - base)),
                     p.getMontoTotal(),
                     p.getMetodoPago().getEtiqueta(),
                     t.getEstado().name(),

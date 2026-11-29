@@ -160,7 +160,7 @@ public abstract class MenuBase {
 
     private static String celdaTarifa(Tarifa t) {
         return Texto.izquierda(String.valueOf(t.getId()), 2) + ". " + Texto.columna(t.getTipoVehiculo(), 24)
-                + " S/" + Texto.izquierda(Dinero.decimal(t.getPrecioHora()), 5) + "/h";
+                + " S/" + Texto.izquierda(Dinero.decimal(t.getCostoBase()), 5);
     }
 
     // ─────────────────────── Autos dentro (compartido) ───────────────────────
@@ -232,8 +232,15 @@ public abstract class MenuBase {
         consola.info("  Cliente:         " + (t.getCliente() == null ? "-" : t.getCliente().toString()));
         consola.info("  Ingreso:         " + FechaUtil.fechaHora(t.getHoraEntrada()));
         consola.info("  Tiempo:          " + FechaUtil.formatoMinutos(r.getMinutos()) + " (" + r.getMinutos() + " min)");
-        consola.info("  Tarifa:          " + Dinero.soles(r.getPrecioHora()) + " por hora -> "
-                + r.getMinutos() + " min x " + Dinero.decimal(r.getPrecioHora()) + " / 60");
+        consola.info("  Tarifa base:     " + Dinero.soles(t.getTarifa().getCostoBase()) + " x " + r.getBloques()
+                + " bloque(s) de 12 h = " + Dinero.soles(t.getTarifa().getCostoBase() * r.getBloques()));
+        if (r.getHorasExtra() > 0) {
+            boolean conTope = r.getMontoSobrecargo() < r.getHorasExtra() * t.getTarifa().getSobrecargoHora();
+            consola.info("  Horas extra:     " + r.getHorasExtra() + " x " + Dinero.soles(t.getTarifa().getSobrecargoHora())
+                    + " = " + Dinero.soles(r.getMontoSobrecargo()) + (conTope ? "  (tope: no supera la tarifa base)" : ""));
+        } else if (r.getMinutos() >= 12 * 60) {
+            consola.info("  Horas extra:     ninguna (dentro de la gracia de 30 min)");
+        }
         if (r.getDescuento() > 0) {
             consola.info("  Subtotal:        " + Dinero.soles(r.getSubtotal()));
             consola.info("  Descuento:       -" + Dinero.soles(r.getDescuento()));

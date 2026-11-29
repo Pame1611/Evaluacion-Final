@@ -24,6 +24,11 @@ public class TicketSalida extends TicketImprimible {
     }
 
 
+    /** Sobrecargo = total - tarifa base (nunca negativo). */
+    public double getSobrecargo() {
+        return Math.max(0, pago.getMontoTotal() - pago.getTicket().getTarifa().getCostoBase());
+    }
+
     private LocalDateTime horaSalida() {
         Alquiler t = pago.getTicket();
         return t.getHoraSalida() != null ? t.getHoraSalida() : pago.getCreadoEn();
@@ -49,8 +54,8 @@ public class TicketSalida extends TicketImprimible {
                 + FormatoTermico.fila("Hora Salida:", FechaUtil.hora(horaSalida()))
                 + FormatoTermico.fila("Tiempo Total:", FechaUtil.formatoMinutos(minutos))
                 + FormatoTermico.separador()
-                + FormatoTermico.fila("Precio x hora:", Dinero.soles(t.getTarifa().getPrecioHora()))
-                + FormatoTermico.fila("Minutos:", String.valueOf(minutos))
+                + FormatoTermico.fila("Tarifa Base:", Dinero.soles(t.getTarifa().getCostoBase()))
+                + FormatoTermico.fila("Sobrecargo:", Dinero.soles(getSobrecargo()))
                 + FormatoTermico.centro("TOTAL: " + Dinero.soles(pago.getMontoTotal()))
                 + FormatoTermico.separador();
     }

@@ -40,40 +40,40 @@ public final class DatosIniciales {
         }
     }
 
-    /** Tarifa por hora de cada tipo de vehículo (el cobro es por minuto: tarifa / 60). */
+    /** Tarifario: costo por bloque de 12 h y sobrecargo por hora extra de cada tipo de vehículo. */
     private static void cargarTarifario(BaseDatos bd) {
         Object[][] filas = {
-            {"Bicicleta", 1.00},
-            {"Triciclo", 1.50},
-            {"Moto Lineal", 1.50},
-            {"Carretilla", 1.50},
-            {"Mototaxi", 2.00},
-            {"Auto", 3.00},
-            {"Furgo Pequeño", 4.00},
-            {"Camioneta Cerrada y Abierta", 5.00},
-            {"Minivan Pequeña", 5.00},
-            {"Furgon Grande", 6.00},
-            {"Minivan Grande", 6.00},
-            {"Camion 1 Eje", 7.00},
-            {"Micro", 7.00},
-            {"Maquinaria Pequeña", 7.00},
-            {"Omnibus", 8.00},
-            {"Mini Bus", 8.00},
-            {"Camion 2 Ejes", 9.00},
-            {"Maquinaria Grande", 9.00},
-            {"Volquete", 9.00},
-            {"Omnibus 2 Pisos", 12.00},
-            {"Trailer Sin Carreta", 12.00},
-            {"Trailer Con Carreta", 15.00},
+            {"Bicicleta", 3.00, 1.00},
+            {"Triciclo", 4.00, 1.00},
+            {"Moto Lineal", 4.00, 1.00},
+            {"Carretilla", 5.00, 1.00},
+            {"Mototaxi", 5.00, 1.00},
+            {"Auto", 6.00, 1.00},
+            {"Furgo Pequeño", 8.00, 1.00},
+            {"Camioneta Cerrada y Abierta", 8.00, 1.50},
+            {"Minivan Pequeña", 9.00, 1.50},
+            {"Furgon Grande", 10.00, 1.50},
+            {"Minivan Grande", 10.00, 1.50},
+            {"Camion 1 Eje", 12.00, 1.50},
+            {"Micro", 12.00, 1.50},
+            {"Maquinaria Pequeña", 12.00, 1.50},
+            {"Omnibus", 13.00, 1.50},
+            {"Mini Bus", 13.00, 1.50},
+            {"Camion 2 Ejes", 15.00, 1.50},
+            {"Maquinaria Grande", 15.00, 1.50},
+            {"Volquete", 15.00, 1.50},
+            {"Omnibus 2 Pisos", 20.00, 1.50},
+            {"Trailer Sin Carreta", 20.00, 1.50},
+            {"Trailer Con Carreta", 30.00, 1.50},
         };
         for (int i = 0; i < filas.length; i++) {
-            bd.insertarTarifa(new Tarifa(i + 1, (String) filas[i][0], (Double) filas[i][1]));
+            bd.insertarTarifa(new Tarifa(i + 1, (String) filas[i][0], (Double) filas[i][1], (Double) filas[i][2]));
         }
     }
 
     /**
      * Datos para la exposición: clientes, un turno cerrado de ayer con 4 ventas y
-     * 4 vehículos dentro con tiempos que muestran las alertas de 10 h y 12 h.
+     * 4 vehículos dentro con tiempos que muestran los casos de la regla de 12 h.
      */
     public static void cargarDemostracion(BaseDatos bd, Reloj reloj) {
         LocalDateTime ahora = reloj.ahora();
@@ -96,10 +96,10 @@ public final class DatosIniciales {
 
             // {placa, id tarifa, minutos de estadía, hora de salida (desde la apertura), método, cliente}
             Object[][] historicos = {
-                {"T7Y274", 6, 190, 4, MetodoPago.EFECTIVO, juan},   // Auto, 3h10
-                {"AJH908", 17, 790, 6, MetodoPago.YAPE, luis},      // Camion 2 ejes (entró la noche anterior)
-                {"Z1I490", 3, 130, 8, MetodoPago.EFECTIVO, rosa},   // Moto lineal, 2h10
-                {"T8R822", 8, 550, 10, MetodoPago.PLIN, juan},      // Camioneta, 9h10
+                {"T7Y274", 6, 190, 4, MetodoPago.EFECTIVO, juan},   // Auto, 3h10         -> base
+                {"AJH908", 17, 790, 6, MetodoPago.YAPE, luis},      // Camion 2 ejes, 13h10 -> base + 2 h extra
+                {"Z1I490", 3, 130, 8, MetodoPago.EFECTIVO, rosa},   // Moto lineal, 2h10  -> base
+                {"T8R822", 8, 550, 10, MetodoPago.PLIN, juan},      // Camioneta, 9h10    -> base
             };
             double efectivo = 0;
             for (Object[] h : historicos) {
@@ -122,10 +122,10 @@ public final class DatosIniciales {
 
             // ── Vehículos que siguen dentro ──
             Object[][] dentro = {
-                {"ABC123", 6, 120, ana},    // Auto, 2 h            -> OK
-                {"XYZ789", 8, 610, rosa},   // Camioneta, 10 h 10 m -> POR VENCER
-                {"BUS321", 15, 740, luis},  // Omnibus, 12 h 20 m   -> +12H
-                {"MTR456", 3, 95, juan},    // Moto lineal, 1 h 35 m -> OK
+                {"ABC123", 6, 120, ana},    // Auto, 2 h             -> tarifa base, OK
+                {"XYZ789", 8, 710, rosa},   // Camioneta, 11 h 50 m  -> tarifa base, POR VENCER
+                {"BUS321", 15, 740, luis},  // Omnibus, 12 h 20 m    -> gracia de 30 min, +12H
+                {"MTR456", 3, 785, juan},   // Moto lineal, 13 h 05 m -> base + horas extra, +12H
             };
             for (Object[] d : dentro) {
                 LocalDateTime entrada = ahora.minusMinutes((Integer) d[2]);

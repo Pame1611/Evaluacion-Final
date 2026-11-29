@@ -3,27 +3,29 @@ package cochera.modelo;
 import cochera.util.Dinero;
 
 /**
- * Fila del tarifario (tabla tipo_vehiculo): tipo de vehículo y su tarifa por hora.
- * El cobro se hace por minuto: tarifa por hora / 60 (ver Alquiler.calcularMonto()).
+ * Fila del tarifario (tabla tarifa): tipo de vehículo, costo por bloque de 12 h y
+ * sobrecargo por hora extra. La regla de cobro está en Alquiler.calcularMonto().
  */
 public class Tarifa {
 
     private final int id;
     private final String tipoVehiculo;
-    private double precioHora;
+    private double costoBase;
+    private double sobrecargoHora;
 
-    public Tarifa(int id, String tipoVehiculo, double precioHora) {
+    public Tarifa(int id, String tipoVehiculo, double costoBase, double sobrecargoHora) {
         this.id = id;
         this.tipoVehiculo = tipoVehiculo;
-        actualizarPrecio(precioHora);
+        actualizarPrecios(costoBase, sobrecargoHora);
     }
 
-    /** Cambia la tarifa por hora. No se aceptan precios negativos. */
-    public final void actualizarPrecio(double nuevoPrecioHora) {
-        if (nuevoPrecioHora < 0) {
+    /** Cambia la tarifa base de 12 h y el sobrecargo por hora extra. No se aceptan precios negativos. */
+    public final void actualizarPrecios(double nuevoCostoBase, double nuevoSobrecargo) {
+        if (nuevoCostoBase < 0 || nuevoSobrecargo < 0) {
             throw new IllegalArgumentException("Los precios no pueden ser negativos.");
         }
-        this.precioHora = Dinero.redondear(nuevoPrecioHora);
+        this.costoBase = Dinero.redondear(nuevoCostoBase);
+        this.sobrecargoHora = Dinero.redondear(nuevoSobrecargo);
     }
 
     public int getId() {
@@ -34,18 +36,18 @@ public class Tarifa {
         return tipoVehiculo;
     }
 
-    /** Tarifa por hora (S/). */
-    public double getPrecioHora() {
-        return precioHora;
+    /** Tarifa base por cada bloque de 12 horas. */
+    public double getCostoBase() {
+        return costoBase;
     }
 
-    /** Tarifa por minuto = tarifa por hora / 60 (sin redondear, para no perder céntimos). */
-    public double getPrecioMinuto() {
-        return precioHora / 60.0;
+    /** Sobrecargo por cada hora extra (pasados los 30 min de gracia). */
+    public double getSobrecargoHora() {
+        return sobrecargoHora;
     }
 
     @Override
     public String toString() {
-        return tipoVehiculo + " (" + Dinero.soles(precioHora) + " por hora)";
+        return tipoVehiculo + " (" + Dinero.soles(costoBase) + " / 12h, +" + Dinero.soles(sobrecargoHora) + " x h extra)";
     }
 }

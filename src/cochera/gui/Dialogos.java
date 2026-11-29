@@ -63,8 +63,12 @@ public final class Dialogos {
         sb.append("Ingreso: ").append(FechaUtil.fechaHora(t.getHoraEntrada())).append('\n');
         sb.append("Tiempo: ").append(FechaUtil.formatoMinutos(r.getMinutos())).append('\n');
         sb.append("Cliente: ").append(t.getCliente() == null ? "-" : t.getCliente().toString()).append('\n');
-        sb.append("Tarifa: ").append(Dinero.soles(r.getPrecioHora())).append(" por hora (")
-                .append(r.getMinutos()).append(" min x ").append(Dinero.soles(r.getPrecioHora())).append(" / 60)\n");
+        sb.append("Tarifa base: ").append(Dinero.soles(t.getTarifa().getCostoBase())).append(" x ")
+                .append(r.getBloques()).append(" bloque(s) de 12 h\n");
+        if (r.getHorasExtra() > 0) {
+            sb.append("Horas extra: ").append(r.getHorasExtra()).append(" = ")
+                    .append(Dinero.soles(r.getMontoSobrecargo())).append('\n');
+        }
         if (r.getDescuento() > 0) {
             sb.append("Subtotal: ").append(Dinero.soles(r.getSubtotal())).append('\n');
             sb.append("Descuento: -").append(Dinero.soles(r.getDescuento())).append('\n');

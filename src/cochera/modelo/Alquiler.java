@@ -13,10 +13,15 @@ import java.util.UUID;
  * Guarda el DNI del cliente y el del empleado que registró la entrada; la fecha y hora
  * de salida quedan en null hasta que el vehículo sale.
  *
- * El monto lo calcula {@link #calcularMonto(LocalDateTime)}:
- *   minutos de permanencia x tarifa por minuto del tipo (tarifa por hora / 60).
+ * El monto lo calcula {@link #calcularMonto(LocalDateTime)} con la regla de bloques de 12 h:
+ *   k = bloques completos de 12 h. Si k == 0 se cobra la tarifa base.
+ *   Si k >= 1: total = base x k + horas extra (pasados 30 min de gracia, cada fracción
+ *   de hora cuenta completa) x sobrecargo, sin que las horas extra superen la tarifa base.
  */
 public class Alquiler {
+
+    public static final double HORAS_POR_BLOQUE = 12.0;
+    public static final double HORAS_DE_GRACIA = 0.5;
 
     private final String id;
     private final String placa;
@@ -46,12 +51,36 @@ public class Alquiler {
     }
 
     /**
-     * CalcularMonto(): lo que paga el alquiler si sale en {@code hasta}.
-     * Minutos de permanencia por la tarifa por minuto del tipo de vehículo.
-     * Ej.: Camioneta a S/ 5.00 por hora con 90 minutos = 90 x 5 / 60 = S/ 7.50.
+     * CalcularMonto(): lo que paga el alquiler si sale en {@code hasta}, con la regla de 12 h.
+     * Ej.: Auto (S/ 6.00 cada 12 h, S/ 1.00 la hora extra) con 13 h paga 6 + 1 = S/ 7.00.
      */
     public double calcularMonto(LocalDateTime hasta) {
-        return Dinero.redondear(minutosHasta(hasta) * tarifa.getPrecioHora() / 60.0);
+        return montoPorBloques(minutosHasta(hasta), tarifa.getCostoBase(), tarifa.getSobrecargoHora());
+    }
+
+    /** Bloques completos de 12 h en esos minutos. */
+    public static long bloquesCompletos(long minutos) {
+        return (long) Math.floor(Math.max(0, minutos) / 60.0 / HORAS_POR_BLOQUE);
+    }
+
+    /** Horas extra cobradas: pasados 30 min del último bloque, cada fracción cuenta como hora completa. */
+    public static int horasExtra(long minutos) {
+        long k = bloquesCompletos(minutos);
+        if (k == 0) {
+            return 0;
+        }
+        double hExt = Math.max(0, minutos) / 60.0 - k * HORAS_POR_BLOQUE;
+        return hExt > HORAS_DE_GRACIA ? (int) Math.ceil(hExt) : 0;
+    }
+
+    /** Monto por bloques de 12 h: base x bloques + min(horas extra x sobrecargo, base). Menos de 12 h = base. */
+    public static double montoPorBloques(long minutos, double costoBase, double sobrecargoHora) {
+        long k = bloquesCompletos(minutos);
+        if (k == 0) {
+            return Dinero.redondear(costoBase);
+        }
+        double extra = Math.min(horasExtra(minutos) * sobrecargoHora, costoBase);
+        return Dinero.redondear(costoBase * k + extra);
     }
 
     /** Salida: registra la hora y marca el alquiler como PAGADO. */

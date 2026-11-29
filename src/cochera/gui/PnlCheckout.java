@@ -17,7 +17,7 @@ import java.util.List;
 
 /**
  * Pestaña "Check-out" (JPanel Form): busca el alquiler (código, placa o DNI del cliente),
- * muestra el monto calculado por minuto,
+ * muestra la tarifa por bloques de 12 h,
  * calcula el vuelto y registra el pago en el turno de quien cobra.
  */
 public class PnlCheckout extends javax.swing.JPanel implements Refrescable {
@@ -118,9 +118,13 @@ public class PnlCheckout extends javax.swing.JPanel implements Refrescable {
         lblVVehiculo.setText(t.getTarifa().getTipoVehiculo());
         lblVIngreso.setText(FechaUtil.fechaHora(t.getHoraEntrada()));
         lblVTiempo.setText(FechaUtil.formatoMinutos(r.getMinutos()));
-        lblVBase.setText(Dinero.soles(r.getPrecioHora()) + " (" + t.getTarifa().getTipoVehiculo() + ")");
-        lblVExtra.setText(r.getMinutos() + " min x " + Dinero.soles(r.getPrecioHora()) + " / 60 = "
-                + Dinero.soles(r.getSubtotal()));
+        lblVBase.setText(Dinero.soles(t.getTarifa().getCostoBase()) + " x " + r.getBloques() + " bloque(s) de 12 h");
+        if (r.getHorasExtra() > 0) {
+            lblVExtra.setText(r.getHorasExtra() + " x " + Dinero.soles(t.getTarifa().getSobrecargoHora()) + " = "
+                    + Dinero.soles(r.getMontoSobrecargo()));
+        } else {
+            lblVExtra.setText(r.getMinutos() >= 12 * 60 ? "Ninguna (gracia de 30 min)" : "Ninguna");
+        }
         lblTotal.setText(Dinero.soles(r.getTarifaTotal()));
         btnCobrar.setText("Cobrar " + Dinero.soles(r.getTarifaTotal()));
         rbEfectivo.setSelected(true);
@@ -434,7 +438,7 @@ public class PnlCheckout extends javax.swing.JPanel implements Refrescable {
 
         lblDBase.setFont(new java.awt.Font("Segoe UI", 0, 13)); // NOI18N
         lblDBase.setForeground(new java.awt.Color(113, 113, 122));
-        lblDBase.setText("Precio por hora");
+        lblDBase.setText("Tarifa base");
         gridBagConstraints = new java.awt.GridBagConstraints();
         gridBagConstraints.gridx = 0;
         gridBagConstraints.gridy = 5;
@@ -453,7 +457,7 @@ public class PnlCheckout extends javax.swing.JPanel implements Refrescable {
 
         lblDExtra.setFont(new java.awt.Font("Segoe UI", 0, 13)); // NOI18N
         lblDExtra.setForeground(new java.awt.Color(113, 113, 122));
-        lblDExtra.setText("Cálculo");
+        lblDExtra.setText("Horas extra");
         gridBagConstraints = new java.awt.GridBagConstraints();
         gridBagConstraints.gridx = 0;
         gridBagConstraints.gridy = 6;

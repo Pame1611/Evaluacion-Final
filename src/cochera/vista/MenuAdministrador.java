@@ -253,20 +253,23 @@ public class MenuAdministrador extends MenuBase {
     private void gestionarTarifario() throws CocheraException {
         while (true) {
             List<Tarifa> tarifas = ctx.getAdmin().obtenerTarifario();
-            consola.subtitulo("TARIFARIO (tarifa por hora; se cobra por minuto = tarifa / 60)");
+            consola.subtitulo("TARIFARIO (tarifa base por bloque de 12 h + sobrecargo por hora extra)");
             for (Tarifa t : tarifas) {
                 consola.info("  " + Texto.izquierda(String.valueOf(t.getId()), 2) + ". " + Texto.columna(t.getTipoVehiculo(), 30)
-                        + " Por hora: " + Dinero.soles(t.getPrecioHora()));
+                        + " Base: " + Texto.izquierda(Dinero.soles(t.getCostoBase()), 9)
+                        + "   Hora extra: " + Dinero.soles(t.getSobrecargoHora()));
             }
             int id = consola.leerEntero("ID de la tarifa a editar (0 = volver): ", 0, tarifas.get(tarifas.size() - 1).getId());
             if (id == 0) {
                 return;
             }
             Tarifa t = ctx.getBaseDatos().buscarTarifa(id);
-            Double precio = consola.leerDecimalOpcional("Nueva tarifa por hora (ENTER = " + Dinero.decimal(t.getPrecioHora()) + "): S/ ");
-            final double nuevoPrecio = precio == null ? t.getPrecioHora() : precio;
+            Double base = consola.leerDecimalOpcional("Nueva tarifa base (ENTER = " + Dinero.decimal(t.getCostoBase()) + "): S/ ");
+            Double extra = consola.leerDecimalOpcional("Nuevo sobrecargo por hora (ENTER = " + Dinero.decimal(t.getSobrecargoHora()) + "): S/ ");
+            final double nuevaBase = base == null ? t.getCostoBase() : base;
+            final double nuevoExtra = extra == null ? t.getSobrecargoHora() : extra;
             ejecutar(() -> {
-                Tarifa actualizada = ctx.getAdmin().actualizarTarifa(id, nuevoPrecio);
+                Tarifa actualizada = ctx.getAdmin().actualizarTarifa(id, nuevaBase, nuevoExtra);
                 consola.exito("Tarifa actualizada: " + actualizada);
             });
         }

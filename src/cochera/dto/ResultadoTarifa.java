@@ -1,33 +1,57 @@
 package cochera.dto;
 
 /**
- * Detalle del monto de un alquiler al momento del cálculo: tiempo, precio, subtotal,
- * descuento y total. El total siempre sale de Alquiler.calcularMonto().
+ * Detalle del monto de un alquiler al momento del cálculo (regla de bloques de 12 h):
+ * minutos, bloques, horas extra, subtotal, descuento y total.
+ * El total siempre sale de Alquiler.calcularMonto().
  */
 public class ResultadoTarifa {
 
     private final long minutos;
-    private final double precioHora;
+    private final long bloques;
+    private final double tarifaTotal;
+    private final int horasExtra;
+    private final double montoSobrecargo;
     private final double subtotal;
     private final double descuento;
-    private final double tarifaTotal;
 
-    public ResultadoTarifa(long minutos, double precioHora, double subtotal, double descuento, double tarifaTotal) {
-        this.minutos = minutos;
-        this.precioHora = precioHora;
-        this.subtotal = subtotal;
-        this.descuento = descuento;
-        this.tarifaTotal = tarifaTotal;
+    public ResultadoTarifa(long minutos, long bloques, double tarifaTotal, int horasExtra, double montoSobrecargo) {
+        this(minutos, bloques, tarifaTotal, horasExtra, montoSobrecargo, tarifaTotal, 0);
     }
 
-    /** Minutos completos de permanencia (redondeado hacia abajo). */
+    public ResultadoTarifa(long minutos, long bloques, double tarifaTotal, int horasExtra, double montoSobrecargo,
+                           double subtotal, double descuento) {
+        this.minutos = minutos;
+        this.bloques = bloques;
+        this.tarifaTotal = tarifaTotal;
+        this.horasExtra = horasExtra;
+        this.montoSobrecargo = montoSobrecargo;
+        this.subtotal = subtotal;
+        this.descuento = descuento;
+    }
+
+    /** Minutos totales de estadía (redondeado hacia abajo). */
     public long getMinutos() {
         return minutos;
     }
 
-    /** Tarifa por hora del tipo de vehículo. */
-    public double getPrecioHora() {
-        return precioHora;
+    /** Bloques de 12 h cobrados a tarifa base (mínimo 1). */
+    public long getBloques() {
+        return bloques;
+    }
+
+    /** Monto a cobrar. */
+    public double getTarifaTotal() {
+        return tarifaTotal;
+    }
+
+    /** Horas extra cobradas después de la gracia de 30 min. */
+    public int getHorasExtra() {
+        return horasExtra;
+    }
+
+    public double getMontoSobrecargo() {
+        return montoSobrecargo;
     }
 
     /** Monto antes de descuentos. */
@@ -37,10 +61,5 @@ public class ResultadoTarifa {
 
     public double getDescuento() {
         return descuento;
-    }
-
-    /** Monto a cobrar. */
-    public double getTarifaTotal() {
-        return tarifaTotal;
     }
 }

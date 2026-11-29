@@ -40,7 +40,7 @@ public class PnlCheckin extends javax.swing.JPanel implements Refrescable {
                 super.getListCellRendererComponent(lista, valor, i, sel, foco);
                 if (valor instanceof Tarifa) {
                     Tarifa t = (Tarifa) valor;
-                    setText(t.getTipoVehiculo() + "     " + Dinero.soles(t.getPrecioHora()) + " por hora");
+                    setText(t.getTipoVehiculo() + "     " + Dinero.soles(t.getCostoBase()) + " / 12 h");
                 }
                 return this;
             }
@@ -67,8 +67,8 @@ public class PnlCheckin extends javax.swing.JPanel implements Refrescable {
     /** RF-ING-04: al elegir el tipo se muestra su precio. */
     private void mostrarTarifa() {
         Tarifa t = (Tarifa) cboTipo.getSelectedItem();
-        lblTarifaInfo.setText(t == null ? " " : t.getTipoVehiculo() + ": " + Dinero.soles(t.getPrecioHora())
-                + " por hora  ·  se cobra por minuto (" + Dinero.soles(t.getPrecioHora()) + " / 60)");
+        lblTarifaInfo.setText(t == null ? " " : t.getTipoVehiculo() + ": tarifa base " + Dinero.soles(t.getCostoBase())
+                + " por bloque de 12 h  ·  " + Dinero.soles(t.getSobrecargoHora()) + " por hora extra");
     }
 
     /** RF-ING-05: busca al cliente por DNI; si no existe se registrará al guardar la entrada. */

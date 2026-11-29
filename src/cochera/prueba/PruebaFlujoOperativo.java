@@ -81,7 +81,7 @@ public class PruebaFlujoOperativo {
         System.out.println("=== Paso del tiempo: 13 horas ===");
         ctx.getReloj().adelantarMinutos(13 * 60);
         CotizacionSalida cot = ctx.getCheckout().buscar("abc123");
-        v.igual(39.00, cot.getTarifa().getTarifaTotal(), "Auto 13 h = 780 min x 3.00 / 60");
+        v.igual(7.00, cot.getTarifa().getTarifaTotal(), "Auto 13h = 6 + 1 hora extra");
         v.verdadero(ctx.getCheckout().sugerirPlacas("AB").contains("ABC-123"), "Autocompletado de placas");
         v.verdadero(ctx.getCheckout().alquileresEnCursoDeCliente(JUAN).contains(abc), "Busqueda de alquileres por DNI");
 
@@ -93,7 +93,7 @@ public class PruebaFlujoOperativo {
         TurnoCaja turno2 = ctx.getTurnos().abrirTurno();
         ResultadoCobro cobroXyz = ctx.getCheckout().registrarPago(
                 ctx.getCheckout().buscar(xyz.getCodigoBarras()).getTicket(), MetodoPago.YAPE, null);
-        v.igual(2.00, cobroXyz.getPago().getMontoTotal(), "Auto 40 min = S/ 2.00");
+        v.igual(6.00, cobroXyz.getPago().getMontoTotal(), "Auto 40 min = tarifa base S/ 6.00");
         v.verdadero(cobroXyz.getPago().getTurno() == turno2, "El pago queda en el turno de quien COBRA (cajero2)");
         v.lanza(ValidacionException.class, () -> ctx.getCheckout().buscar(xyz.getCodigoBarras()),
                 "Ticket ya cobrado no se cobra dos veces");
@@ -106,25 +106,25 @@ public class PruebaFlujoOperativo {
         v.lanza(ValidacionException.class,
                 () -> ctx.getCheckout().registrarPago(abc, MetodoPago.EFECTIVO, 5.0), "Monto recibido insuficiente");
         v.verdadero(abc.estaEnCurso(), "Tras el error el ticket sigue EN_CURSO");
-        ResultadoCobro cobroAbc = ctx.getCheckout().registrarPago(abc, MetodoPago.EFECTIVO, 50.0);
-        v.igual(41.00, cobroAbc.getPago().getMontoTotal(), "Auto 13 h 40 min = 820 min x 3.00 / 60");
-        v.igual(9.00, cobroAbc.getVuelto(), "Vuelto de S/ 50.00 sobre S/ 41.00");
+        ResultadoCobro cobroAbc = ctx.getCheckout().registrarPago(abc, MetodoPago.EFECTIVO, 10.0);
+        v.igual(8.00, cobroAbc.getPago().getMontoTotal(), "Auto 13h40 = 6 + 2 horas extra");
+        v.igual(2.00, cobroAbc.getVuelto(), "Vuelto de S/ 10.00 sobre S/ 8.00");
         v.verdadero(abc.getEstado() == EstadoTicket.PAGADO && abc.getHoraSalida() != null, "Ticket PAGADO con hora de salida");
 
         System.out.println("=== Ventas por cliente (cliente 1 - N venta) ===");
         List<Venta> ventasJuan = ctx.getVentas().ventasDeCliente(JUAN);
         v.verdadero(ventasJuan.size() == 1 && ventasJuan.get(0).getAlquiler() == abc, "La venta queda vinculada a Juan");
-        v.igual(41.00, ventasJuan.get(0).getMonto(), "Monto de la venta de Juan");
+        v.igual(8.00, ventasJuan.get(0).getMonto(), "Monto de la venta de Juan");
         v.lanza(IllegalArgumentException.class, () -> new Venta(null, abc, cobroAbc.getPago()),
                 "No se puede crear una venta sin cliente");
         v.lanza(ValidacionException.class, () -> ctx.getClientes().registrar(JUAN, "Otro", ""),
                 "No se repite el DNI de un cliente");
 
         System.out.println("=== Arqueo y cierre de turno ===");
-        v.igual(-1.00, ctx.getTurnos().previsualizarDiferencia(turno1, 40.0), "Vista previa: falta S/ 1.00");
+        v.igual(-1.00, ctx.getTurnos().previsualizarDiferencia(turno1, 7.0), "Vista previa: falta S/ 1.00");
         v.lanza(ValidacionException.class, () -> ctx.getTurnos().cerrarTurno(-1), "Efectivo negativo rechazado");
-        ctx.getTurnos().cerrarTurno(41.0);
-        v.igual(0.00, turno1.getDiferenciaCaja(), "Caja cuadrada al declarar S/ 41.00");
+        ctx.getTurnos().cerrarTurno(8.0);
+        v.igual(0.00, turno1.getDiferenciaCaja(), "Caja cuadrada al declarar S/ 8.00");
         v.lanza(AccesoDenegadoException.class,
                 () -> ctx.getCobros().cambiarMetodoPago(cobroAbc.getPago(), MetodoPago.PLIN),
                 "Con el turno cerrado el cajero ya no corrige pagos");
@@ -168,7 +168,7 @@ public class PruebaFlujoOperativo {
         ctx.getAuth().validarAcceso(ADMIN, "admin123");
         AdminServicio admin = ctx.getAdmin();
         KpiHoy kpi = admin.obtenerKpiHoy();
-        v.igual(43.00, kpi.getIngresosHoy(), "Ingresos de hoy (41 efectivo + 2 Yape)");
+        v.igual(14.00, kpi.getIngresosHoy(), "Ingresos de hoy (8 efectivo + 6 Yape)");
         v.verdadero(kpi.getAutosDentro() == 40, "Autos dentro = 40 (obtenido " + kpi.getAutosDentro() + ")");
         v.verdadero(admin.obtenerTurnosAbiertos().size() == 1, "Un trabajador en turno (cajero2)");
         v.verdadero(admin.obtenerTurnosCerrados(null, null, 1).getTotal() == 1, "Un turno cerrado en auditoria");
@@ -176,7 +176,7 @@ public class PruebaFlujoOperativo {
         LocalDateTime horaPago = cobroAbc.getPago().getCreadoEn();
         LocalDate fechaCorte = horaPago.getHour() >= 14 ? horaPago.toLocalDate().plusDays(1) : horaPago.toLocalDate();
         CierreGeneral cierre = admin.obtenerCierreGeneral(fechaCorte);
-        v.igual(43.00, cierre.getResumen().getTotal(), "Cierre 2 PM del " + fechaCorte + " recauda S/ 43.00");
+        v.igual(14.00, cierre.getResumen().getTotal(), "Cierre 2 PM del " + fechaCorte + " recauda S/ 14.00");
         v.verdadero(cierre.getTurnos().size() == 2, "El cierre incluye los 2 turnos que cobraron");
 
         List<FilaExport> filas = admin.obtenerFilasExport(null, null, null, "Maria Torres");
@@ -201,8 +201,8 @@ public class PruebaFlujoOperativo {
         admin.anularTicket(abc);
         v.verdadero(abc.getEstado() == EstadoTicket.ANULADO, "El admin anula un ticket");
         v.lanza(ValidacionException.class, () -> admin.anularTicket(abc), "No se anula dos veces");
-        v.lanza(ValidacionException.class, () -> admin.actualizarTarifa(6, -1), "Tarifa negativa rechazada");
-        v.igual(4.50, admin.actualizarTarifa(6, 4.5).getPrecioHora(), "Tarifa de Auto actualizada a S/ 4.50 por hora");
+        v.lanza(ValidacionException.class, () -> admin.actualizarTarifa(6, -1, 1), "Tarifa negativa rechazada");
+        v.igual(7.00, admin.actualizarTarifa(6, 7, 1).getCostoBase(), "Tarifa de Auto actualizada a S/ 7.00");
 
         v.resumen();
         System.exit(v.getFallos() == 0 ? 0 : 1);

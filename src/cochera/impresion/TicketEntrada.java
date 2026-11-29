@@ -40,8 +40,8 @@ public class TicketEntrada extends TicketImprimible {
                 + FormatoTermico.fila("DNI CLIENTE", ticket.getCliente() == null ? "-" : ticket.getCliente().getDni())
                 + "\n"
                 + FormatoTermico.centro(ticket.getTarifa().getTipoVehiculo() + " S/."
-                        + Dinero.decimal(ticket.getTarifa().getPrecioHora()))
-                + FormatoTermico.centro("POR HORA (SE COBRA POR MINUTO)")
+                        + Dinero.decimal(ticket.getTarifa().getCostoBase()))
+                + FormatoTermico.centro("TURNO O FRACCION")
                 + "\n"
                 + FormatoTermico.codigoBarras(ticket.getCodigoBarras());
     }
@@ -50,7 +50,7 @@ public class TicketEntrada extends TicketImprimible {
     protected String pie() {
         return "Condiciones:\n"
                 + "- No perder el ticket\n"
-                + "* Se cobra por minuto segun la\n"
-                + "tarifa por hora del vehiculo.\n";
+                + "* Pasando las 12 horas se cobra\n"
+                + "un turno mas o fraccion.\n";
     }
 }
