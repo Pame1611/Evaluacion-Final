@@ -145,13 +145,20 @@ public class AdminServicio {
 
     /** Cambia la tarifa base de 12 h y el sobrecargo de un tipo existente. Rechaza precios negativos. */
     public Tarifa actualizarTarifa(int id, double costoBase, double sobrecargoHora) throws CocheraException {
+        Tarifa tarifa = bd.buscarTarifa(id);
+        return actualizarTarifa(id, costoBase, sobrecargoHora, tarifa == null ? 0 : tarifa.getTarifaMensual());
+    }
+
+    /** Cambia la tarifa base, el sobrecargo y la tarifa mensual de un tipo existente. Rechaza precios negativos. */
+    public Tarifa actualizarTarifa(int id, double costoBase, double sobrecargoHora, double tarifaMensual)
+            throws CocheraException {
         auth.requerirAdmin();
         Tarifa tarifa = bd.buscarTarifa(id);
         if (tarifa == null) {
             throw new ValidacionException("Tarifa no encontrada.");
         }
         try {
-            tarifa.actualizarPrecios(costoBase, sobrecargoHora);
+            tarifa.actualizarPrecios(costoBase, sobrecargoHora, tarifaMensual);
         } catch (IllegalArgumentException e) {
             throw new ValidacionException(e.getMessage());
         }
