@@ -259,6 +259,13 @@ public class MenuAdministrador extends MenuBase {
                         + " Base: " + Texto.izquierda(Dinero.soles(t.getCostoBase()), 9)
                         + "   Hora extra: " + Dinero.soles(t.getSobrecargoHora()));
             }
+            if (consola.confirmar("Agregar un nuevo tipo de vehiculo?")) {
+                String nombre = consola.leerObligatorio("Nombre del tipo: ");
+                double base = consola.leerDecimal("Tarifa base por 12 h: S/ ");
+                double extra = consola.leerDecimal("Sobrecargo por hora extra: S/ ");
+                ejecutar(() -> consola.exito("Tipo agregado: " + ctx.getVehiculos().agregarTipoVehiculo(nombre, base, extra)));
+                continue;
+            }
             int id = consola.leerEntero("ID de la tarifa a editar (0 = volver): ", 0, tarifas.get(tarifas.size() - 1).getId());
             if (id == 0) {
                 return;
