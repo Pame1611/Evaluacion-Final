@@ -259,6 +259,13 @@ public class MenuAdministrador extends MenuBase {
                         + " Base: " + Texto.izquierda(Dinero.soles(t.getCostoBase()), 9)
                         + "   Hora extra: " + Dinero.soles(t.getSobrecargoHora()));
             }
+            if (consola.confirmar("Agregar un nuevo tipo de vehiculo?")) {
+                String nombre = consola.leerObligatorio("Nombre del tipo: ");
+                double base = consola.leerDecimal("Tarifa base por 12 h: S/ ");
+                double extra = consola.leerDecimal("Sobrecargo por hora extra: S/ ");
+                ejecutar(() -> consola.exito("Tipo agregado: " + ctx.getVehiculos().agregarTipoVehiculo(nombre, base, extra)));
+                continue;
+            }
             int id = consola.leerEntero("ID de la tarifa a editar (0 = volver): ", 0, tarifas.get(tarifas.size() - 1).getId());
             if (id == 0) {
                 return;
@@ -311,13 +318,13 @@ public class MenuAdministrador extends MenuBase {
     private void gestionarUsuarios() throws CocheraException {
         consola.subtitulo("USUARIOS");
         for (Usuario u : ctx.getAuth().listarUsuarios()) {
-            consola.info("  " + Texto.columna(u.getNombreCompleto(), 24) + Texto.derecha(u.getEmail(), 26) + u.getRol());
+            consola.info("  " + Texto.columna(u.getNombreCompleto(), 24) + Texto.derecha(u.getDni(), 12) + u.getRol());
         }
         if (consola.confirmar("Registrar un nuevo empleado (cajero)?")) {
-            String email = consola.leerObligatorio("Correo: ");
+            String dni = consola.leerObligatorio("DNI (8 digitos): ");
             String nombre = consola.leerObligatorio("Nombre completo: ");
             String clave = consola.leerClave("Contrasena (min. 6 caracteres): ");
-            Usuario nuevo = ctx.getAuth().registrarEmpleado(email, clave, nombre);
+            Usuario nuevo = ctx.getAuth().registrarEmpleado(dni, clave, nombre);
             consola.exito("Empleado registrado: " + nuevo);
         }
     }

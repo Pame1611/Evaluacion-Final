@@ -5,7 +5,8 @@ import cochera.modelo.Tarifa;
 import cochera.util.Dinero;
 
 /**
- * Pestaña "Tarifario" (JPanel Form): el administrador cambia la tarifa base y el sobrecargo por hora.
+ * Pestaña "Tarifario" (JPanel Form): el administrador cambia la tarifa base de 12 h y el sobrecargo
+ * por hora extra de cada tipo de vehículo, y agrega tipos nuevos.
  */
 public class PnlTarifario extends javax.swing.JPanel implements Refrescable {
 
@@ -27,6 +28,7 @@ public class PnlTarifario extends javax.swing.JPanel implements Refrescable {
         Estilo.anchos(tblTarifas, 40, 260, 140, 120);
         Estilo.derecha(tblTarifas, 2, 3);
         Estilo.botonPrimario(btnGuardar);
+        Estilo.botonPrimario(btnAgregar);
         tblTarifas.getSelectionModel().addListSelectionListener(e -> {
             if (!e.getValueIsAdjusting()) {
                 mostrarSeleccion();
@@ -70,6 +72,14 @@ public class PnlTarifario extends javax.swing.JPanel implements Refrescable {
         lblExtra = new javax.swing.JLabel();
         txtExtra = new javax.swing.JTextField();
         btnGuardar = new javax.swing.JButton();
+        lblNuevoTitulo = new javax.swing.JLabel();
+        lblNuevoNombre = new javax.swing.JLabel();
+        txtNuevoNombre = new javax.swing.JTextField();
+        lblNuevoPrecio = new javax.swing.JLabel();
+        txtNuevoPrecio = new javax.swing.JTextField();
+        lblNuevoExtra = new javax.swing.JLabel();
+        txtNuevoExtra = new javax.swing.JTextField();
+        btnAgregar = new javax.swing.JButton();
         lblNota = new javax.swing.JLabel();
         lblRelleno = new javax.swing.JLabel();
 
@@ -110,7 +120,7 @@ public class PnlTarifario extends javax.swing.JPanel implements Refrescable {
         gridBagConstraints.gridx = 0;
         gridBagConstraints.gridy = 2;
         gridBagConstraints.anchor = java.awt.GridBagConstraints.WEST;
-        gridBagConstraints.insets = new java.awt.Insets(16, 0, 0, 0);
+        gridBagConstraints.insets = new java.awt.Insets(14, 0, 0, 0);
         pnlEdicion.add(lblBase, gridBagConstraints);
 
         txtBase.setColumns(8);
@@ -129,7 +139,7 @@ public class PnlTarifario extends javax.swing.JPanel implements Refrescable {
         gridBagConstraints.gridx = 0;
         gridBagConstraints.gridy = 4;
         gridBagConstraints.anchor = java.awt.GridBagConstraints.WEST;
-        gridBagConstraints.insets = new java.awt.Insets(12, 0, 0, 0);
+        gridBagConstraints.insets = new java.awt.Insets(10, 0, 0, 0);
         pnlEdicion.add(lblExtra, gridBagConstraints);
 
         txtExtra.setColumns(8);
@@ -152,24 +162,103 @@ public class PnlTarifario extends javax.swing.JPanel implements Refrescable {
         gridBagConstraints.gridx = 0;
         gridBagConstraints.gridy = 6;
         gridBagConstraints.anchor = java.awt.GridBagConstraints.WEST;
-        gridBagConstraints.insets = new java.awt.Insets(16, 0, 0, 0);
+        gridBagConstraints.insets = new java.awt.Insets(12, 0, 0, 0);
         pnlEdicion.add(btnGuardar, gridBagConstraints);
 
-        lblNota.setFont(new java.awt.Font("Segoe UI", 0, 12)); // NOI18N
-        lblNota.setForeground(new java.awt.Color(113, 113, 122));
-        lblNota.setText("<html>Regla de cobro: tarifa base por cada bloque de 12 h. Pasados 30 minutos del bloque se cobra cada hora o fracción, sin superar la tarifa base.</html>");
+        lblNuevoTitulo.setFont(new java.awt.Font("Segoe UI", 1, 17)); // NOI18N
+        lblNuevoTitulo.setText("Agregar tipo de vehículo");
         gridBagConstraints = new java.awt.GridBagConstraints();
         gridBagConstraints.gridx = 0;
         gridBagConstraints.gridy = 7;
+        gridBagConstraints.anchor = java.awt.GridBagConstraints.WEST;
+        gridBagConstraints.insets = new java.awt.Insets(22, 0, 0, 0);
+        pnlEdicion.add(lblNuevoTitulo, gridBagConstraints);
+
+        lblNuevoNombre.setFont(new java.awt.Font("Segoe UI", 0, 13)); // NOI18N
+        lblNuevoNombre.setText("Nombre del tipo");
+        gridBagConstraints = new java.awt.GridBagConstraints();
+        gridBagConstraints.gridx = 0;
+        gridBagConstraints.gridy = 8;
+        gridBagConstraints.anchor = java.awt.GridBagConstraints.WEST;
+        gridBagConstraints.insets = new java.awt.Insets(8, 0, 0, 0);
+        pnlEdicion.add(lblNuevoNombre, gridBagConstraints);
+
+        txtNuevoNombre.setColumns(8);
+        txtNuevoNombre.setFont(new java.awt.Font("Segoe UI", 0, 15)); // NOI18N
+        gridBagConstraints = new java.awt.GridBagConstraints();
+        gridBagConstraints.gridx = 0;
+        gridBagConstraints.gridy = 9;
         gridBagConstraints.fill = java.awt.GridBagConstraints.HORIZONTAL;
-        gridBagConstraints.insets = new java.awt.Insets(20, 0, 0, 0);
+        gridBagConstraints.weightx = 1.0;
+        gridBagConstraints.insets = new java.awt.Insets(4, 0, 0, 0);
+        pnlEdicion.add(txtNuevoNombre, gridBagConstraints);
+
+        lblNuevoPrecio.setFont(new java.awt.Font("Segoe UI", 0, 13)); // NOI18N
+        lblNuevoPrecio.setText("Tarifa base 12 h (S/)");
+        gridBagConstraints = new java.awt.GridBagConstraints();
+        gridBagConstraints.gridx = 0;
+        gridBagConstraints.gridy = 10;
+        gridBagConstraints.anchor = java.awt.GridBagConstraints.WEST;
+        gridBagConstraints.insets = new java.awt.Insets(8, 0, 0, 0);
+        pnlEdicion.add(lblNuevoPrecio, gridBagConstraints);
+
+        txtNuevoPrecio.setColumns(8);
+        txtNuevoPrecio.setFont(new java.awt.Font("Segoe UI", 0, 15)); // NOI18N
+        gridBagConstraints = new java.awt.GridBagConstraints();
+        gridBagConstraints.gridx = 0;
+        gridBagConstraints.gridy = 11;
+        gridBagConstraints.fill = java.awt.GridBagConstraints.HORIZONTAL;
+        gridBagConstraints.weightx = 1.0;
+        gridBagConstraints.insets = new java.awt.Insets(4, 0, 0, 0);
+        pnlEdicion.add(txtNuevoPrecio, gridBagConstraints);
+
+        lblNuevoExtra.setFont(new java.awt.Font("Segoe UI", 0, 13)); // NOI18N
+        lblNuevoExtra.setText("Sobrecargo por hora extra (S/)");
+        gridBagConstraints = new java.awt.GridBagConstraints();
+        gridBagConstraints.gridx = 0;
+        gridBagConstraints.gridy = 12;
+        gridBagConstraints.anchor = java.awt.GridBagConstraints.WEST;
+        gridBagConstraints.insets = new java.awt.Insets(8, 0, 0, 0);
+        pnlEdicion.add(lblNuevoExtra, gridBagConstraints);
+
+        txtNuevoExtra.setColumns(8);
+        txtNuevoExtra.setFont(new java.awt.Font("Segoe UI", 0, 15)); // NOI18N
+        gridBagConstraints = new java.awt.GridBagConstraints();
+        gridBagConstraints.gridx = 0;
+        gridBagConstraints.gridy = 13;
+        gridBagConstraints.fill = java.awt.GridBagConstraints.HORIZONTAL;
+        gridBagConstraints.weightx = 1.0;
+        gridBagConstraints.insets = new java.awt.Insets(4, 0, 0, 0);
+        pnlEdicion.add(txtNuevoExtra, gridBagConstraints);
+
+        btnAgregar.setText("Agregar tipo");
+        btnAgregar.addActionListener(new java.awt.event.ActionListener() {
+            public void actionPerformed(java.awt.event.ActionEvent evt) {
+                btnAgregarActionPerformed(evt);
+            }
+        });
+        gridBagConstraints = new java.awt.GridBagConstraints();
+        gridBagConstraints.gridx = 0;
+        gridBagConstraints.gridy = 14;
+        gridBagConstraints.anchor = java.awt.GridBagConstraints.WEST;
+        gridBagConstraints.insets = new java.awt.Insets(10, 0, 0, 0);
+        pnlEdicion.add(btnAgregar, gridBagConstraints);
+
+        lblNota.setFont(new java.awt.Font("Segoe UI", 0, 12)); // NOI18N
+        lblNota.setForeground(new java.awt.Color(113, 113, 122));
+        lblNota.setText("<html><body style=\"width:215px\">Regla de cobro: tarifa base por cada bloque de 12 h. Pasados 30 minutos del bloque se cobra cada hora o fracción, sin superar la tarifa base.</body></html>");
+        gridBagConstraints = new java.awt.GridBagConstraints();
+        gridBagConstraints.gridx = 0;
+        gridBagConstraints.gridy = 15;
+        gridBagConstraints.fill = java.awt.GridBagConstraints.HORIZONTAL;
+        gridBagConstraints.insets = new java.awt.Insets(14, 0, 0, 0);
         pnlEdicion.add(lblNota, gridBagConstraints);
 
         lblRelleno.setFont(new java.awt.Font("Segoe UI", 0, 13)); // NOI18N
         lblRelleno.setText(" ");
         gridBagConstraints = new java.awt.GridBagConstraints();
         gridBagConstraints.gridx = 0;
-        gridBagConstraints.gridy = 8;
+        gridBagConstraints.gridy = 16;
         gridBagConstraints.weighty = 1.0;
         pnlEdicion.add(lblRelleno, gridBagConstraints);
 
@@ -194,11 +283,36 @@ public class PnlTarifario extends javax.swing.JPanel implements Refrescable {
         }
     }//GEN-LAST:event_btnGuardarActionPerformed
 
+    private void btnAgregarActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnAgregarActionPerformed
+        final String nombre = txtNuevoNombre.getText();
+        final String baseTexto = txtNuevoPrecio.getText();
+        final String extraTexto = txtNuevoExtra.getText();
+        if (gui.ejecutar(this, () -> {
+            Double base = UtilForm.monto(baseTexto, "tarifa base");
+            Double extra = UtilForm.monto(extraTexto, "hora extra");
+            if (base == null || extra == null) {
+                throw new ValidacionException("Escribe la tarifa base y el sobrecargo por hora del nuevo tipo.");
+            }
+            Tarifa nueva = gui.getApp().getVehiculos().agregarTipoVehiculo(nombre, base, extra);
+            Dialogos.info(this, "Tipo de vehículo agregado: " + nueva);
+        })) {
+            txtNuevoNombre.setText("");
+            txtNuevoPrecio.setText("");
+            txtNuevoExtra.setText("");
+            refrescar();
+        }
+    }//GEN-LAST:event_btnAgregarActionPerformed
+
     // Variables declaration - do not modify//GEN-BEGIN:variables
+    private javax.swing.JButton btnAgregar;
     private javax.swing.JButton btnGuardar;
     private javax.swing.JLabel lblBase;
     private javax.swing.JLabel lblExtra;
     private javax.swing.JLabel lblNota;
+    private javax.swing.JLabel lblNuevoExtra;
+    private javax.swing.JLabel lblNuevoNombre;
+    private javax.swing.JLabel lblNuevoPrecio;
+    private javax.swing.JLabel lblNuevoTitulo;
     private javax.swing.JLabel lblRelleno;
     private javax.swing.JLabel lblSeleccion;
     private javax.swing.JLabel lblTitulo;
@@ -207,5 +321,8 @@ public class PnlTarifario extends javax.swing.JPanel implements Refrescable {
     private javax.swing.JTable tblTarifas;
     private javax.swing.JTextField txtBase;
     private javax.swing.JTextField txtExtra;
+    private javax.swing.JTextField txtNuevoExtra;
+    private javax.swing.JTextField txtNuevoNombre;
+    private javax.swing.JTextField txtNuevoPrecio;
     // End of variables declaration//GEN-END:variables
 }

@@ -90,15 +90,15 @@ public class VehiculoServicio {
         bd.eliminarMarca(marca);
     }
 
-    /** RF-TAR-04: agrega un tipo de vehículo nuevo con su tarifa por hora. */
-    public Tarifa agregarTipoVehiculo(String nombre, double precioHora) throws CocheraException {
+    /** RF-TAR-04: agrega un tipo de vehículo nuevo con su tarifa base de 12 h y su sobrecargo por hora extra. */
+    public Tarifa agregarTipoVehiculo(String nombre, double costoBase, double sobrecargoHora) throws CocheraException {
         auth.requerirAdmin();
         if (Texto.vacio(nombre)) {
             throw new ValidacionException("Escribe el nombre del tipo de vehículo.");
         }
         Tarifa nueva;
         try {
-            nueva = new Tarifa(bd.siguienteIdTarifa(), nombre.trim(), precioHora);
+            nueva = new Tarifa(bd.siguienteIdTarifa(), nombre.trim(), costoBase, sobrecargoHora);
         } catch (IllegalArgumentException e) {
             throw new ValidacionException(e.getMessage());
         }
