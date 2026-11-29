@@ -22,7 +22,7 @@ public class PruebaCalculoTarifa {
         Tarifa auto = new Tarifa(6, "Auto", 6.00, 1.00);
 
         System.out.println("=== Auto: tarifa base S/ 6.00, hora extra S/ 1.00 ===");
-        Alquiler a = new Alquiler("ABC123", auto, entrada, "TK-2026-000001", cliente, null);
+        Alquiler a = new Alquiler("ABC123", auto, entrada, "TK-2026-000001", cliente, null, null);
         // {minutos, total esperado}
         int[][] casosAuto = {
             {10 * 60, 6}, {11 * 60 + 59, 6}, {12 * 60, 6}, {12 * 60 + 1, 6},
@@ -34,11 +34,11 @@ public class PruebaCalculoTarifa {
         }
 
         System.out.println("=== Tope: el sobrecargo nunca supera la tarifa base ===");
-        Alquiler bici = new Alquiler("BIC001", new Tarifa(1, "Bicicleta", 3.00, 1.00), entrada, "TK-2026-000002", cliente, null);
+        Alquiler bici = new Alquiler("BIC001", new Tarifa(1, "Bicicleta", 3.00, 1.00), entrada, "TK-2026-000002", cliente, null, null);
         v.igual(6.00, bici.calcularMonto(entrada.plusHours(18)), "Bicicleta 18h: 3 + min(6 x 1, 3)");
 
         System.out.println("=== Camioneta: base S/ 8.00, hora extra S/ 1.50 ===");
-        Alquiler cam = new Alquiler("XYZ789", new Tarifa(8, "Camioneta", 8.00, 1.50), entrada, "TK-2026-000003", cliente, null);
+        Alquiler cam = new Alquiler("XYZ789", new Tarifa(8, "Camioneta", 8.00, 1.50), entrada, "TK-2026-000003", cliente, null, null);
         ResultadoTarifa r = calc.calcular(cam, entrada.plusMinutes(13 * 60 + 5));
         v.igual(11.00, r.getTarifaTotal(), "13h05: 8 + 2 h extra x 1.50");
         v.verdadero(r.getHorasExtra() == 2, "13h05 cobra 2 horas extra (fraccion = hora completa)");
