@@ -7,6 +7,7 @@ import cochera.excepcion.CocheraException;
 import cochera.excepcion.ValidacionException;
 import cochera.impresion.TicketSalida;
 import cochera.modelo.Alquiler;
+import cochera.modelo.AlquilerMensual;
 import cochera.modelo.MetodoPago;
 import cochera.modelo.Pago;
 import cochera.servicio.CheckoutServicio;
@@ -118,12 +119,24 @@ public class PnlCheckout extends javax.swing.JPanel implements Refrescable {
         lblVVehiculo.setText(t.getTarifa().getTipoVehiculo());
         lblVIngreso.setText(FechaUtil.fechaHora(t.getHoraEntrada()));
         lblVTiempo.setText(FechaUtil.formatoMinutos(r.getMinutos()));
-        lblVBase.setText(Dinero.soles(t.getTarifa().getCostoBase()) + " x " + r.getBloques() + " bloque(s) de 12 h");
-        if (r.getHorasExtra() > 0) {
-            lblVExtra.setText(r.getHorasExtra() + " x " + Dinero.soles(t.getTarifa().getSobrecargoHora()) + " = "
-                    + Dinero.soles(r.getMontoSobrecargo()));
+        if (r.esMensual()) {
+            AlquilerMensual m = (AlquilerMensual) t;
+            lblDBase.setText("Tarifa mensual");
+            lblVBase.setText(Dinero.soles(t.getTarifa().getTarifaMensual()) + " (" + t.getTarifa().getTipoVehiculo()
+                    + ")   ·   del " + FechaUtil.fecha(m.getFechaInicio()) + " al " + FechaUtil.fecha(m.getFechaFin()));
+            lblDExtra.setText("Descuento 10%");
+            lblVExtra.setText(r.getMeses() + " mes(es) = " + Dinero.soles(r.getSubtotal()) + "  -  "
+                    + Dinero.soles(r.getDescuento()) + " (10%) = " + Dinero.soles(r.getTarifaTotal()));
         } else {
-            lblVExtra.setText(r.getMinutos() >= 12 * 60 ? "Ninguna (gracia de 30 min)" : "Ninguna");
+            lblDBase.setText("Tarifa base");
+            lblVBase.setText(Dinero.soles(t.getTarifa().getCostoBase()) + " x " + r.getBloques() + " bloque(s) de 12 h");
+            lblDExtra.setText("Horas extra");
+            if (r.getHorasExtra() > 0) {
+                lblVExtra.setText(r.getHorasExtra() + " x " + Dinero.soles(t.getTarifa().getSobrecargoHora()) + " = "
+                        + Dinero.soles(r.getMontoSobrecargo()));
+            } else {
+                lblVExtra.setText(r.getMinutos() >= 12 * 60 ? "Ninguna (gracia de 30 min)" : "Ninguna");
+            }
         }
         lblTotal.setText(Dinero.soles(r.getTarifaTotal()));
         btnCobrar.setText("Cobrar " + Dinero.soles(r.getTarifaTotal()));
