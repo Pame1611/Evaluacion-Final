@@ -1,6 +1,6 @@
 package cochera.impresion;
 
-import cochera.modelo.TicketCochera;
+import cochera.modelo.Alquiler;
 import cochera.util.Dinero;
 import cochera.util.FechaUtil;
 
@@ -10,9 +10,9 @@ import cochera.util.FechaUtil;
  */
 public class TicketEntrada extends TicketImprimible {
 
-    private final TicketCochera ticket;
+    private final Alquiler ticket;
 
-    public TicketEntrada(TicketCochera ticket) {
+    public TicketEntrada(Alquiler ticket) {
         this.ticket = ticket;
     }
 
@@ -36,6 +36,9 @@ public class TicketEntrada extends TicketImprimible {
                 + "\n"
                 + FormatoTermico.fila("FECHA", FechaUtil.fecha(ticket.getHoraEntrada()))
                 + FormatoTermico.fila("INGRESO", FechaUtil.hora(ticket.getHoraEntrada()))
+                + "\n"
+                + FormatoTermico.fila("DNI CLIENTE", ticket.getCliente() == null ? "-" : ticket.getCliente().getDni())
+                + FormatoTermico.fila("VEHICULO", ticket.getDescripcionVehiculo())
                 + "\n"
                 + FormatoTermico.centro(ticket.getTarifa().getTipoVehiculo() + " S/."
                         + Dinero.decimal(ticket.getTarifa().getCostoBase()))
