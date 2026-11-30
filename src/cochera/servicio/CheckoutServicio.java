@@ -10,6 +10,7 @@ import cochera.modelo.Alquiler;
 import cochera.modelo.MetodoPago;
 import cochera.modelo.Pago;
 import cochera.modelo.TurnoCaja;
+import cochera.modelo.Venta;
 import cochera.util.Dinero;
 import cochera.util.Dni;
 import cochera.util.Placa;
@@ -158,6 +159,10 @@ public class CheckoutServicio {
             }
 
             Pago pago = new Pago(ticket, turno, tarifa.getTarifaTotal(), metodo, horaSalida);
+            if (bd.getSql() != null) {
+                // Ticket PAGADO + PAGO (nota de venta NV01) + VENTA, en una sola transacciÃ³n.
+                bd.getSql().registrarCobro(pago, new Venta(ticket.getCliente(), ticket, pago), horaSalida, recibido);
+            }
             bd.insertarPago(pago);
             ventas.registrar(ticket, pago);
             ticket.registrarSalida(horaSalida);

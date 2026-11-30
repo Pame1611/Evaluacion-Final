@@ -12,6 +12,15 @@ public class Empleado extends Usuario {
         super(dni, password, nombreCompleto, creadoEn);
     }
 
+    private Empleado(String dni, String passwordHash, String nombreCompleto, LocalDateTime creadoEn, boolean yaCifrada) {
+        super(dni, passwordHash, nombreCompleto, creadoEn, yaCifrada);
+    }
+
+    /** Crea el usuario con la clave ya cifrada que viene de la base de datos. */
+    public static Empleado desdeBase(String dni, String passwordHash, String nombreCompleto, LocalDateTime creadoEn) {
+        return new Empleado(dni, passwordHash, nombreCompleto, creadoEn, true);
+    }
+
     @Override
     public Rol getRol() {
         return Rol.EMPLEADO;

@@ -43,6 +43,21 @@ public class BaseDatos {
     private final List<Venta> ventas = new CopyOnWriteArrayList<>();
     private final Object candado = new Object();
 
+    /**
+     * ConexiÃ³n con SQL Server (JDBC). Si es null, la app trabaja solo en memoria.
+     * Se pone DESPUÃ‰S de cargar los datos de la base, para no volver a guardarlos.
+     * Cada cambio se guarda primero en SQL Server; si la base lo rechaza, la memoria no cambia.
+     */
+    private volatile PersistenciaSQL sql;
+
+    public void setSql(PersistenciaSQL sql) {
+        this.sql = sql;
+    }
+
+    public PersistenciaSQL getSql() {
+        return sql;
+    }
+
     // ───────────────────────────── EMPLEADOS (usuarios) ─────────────────────────────
 
     /** Llave primaria: el DNI no se puede repetir. */
@@ -50,6 +65,9 @@ public class BaseDatos {
         synchronized (candado) {
             if (buscarUsuarioPorDni(usuario.getDni()) != null) {
                 throw new ValidacionException("Ya existe un empleado con el DNI " + usuario.getDni() + ".");
+            }
+            if (sql != null) {
+                sql.guardarUsuario(usuario);
             }
             usuarios.add(usuario);
         }
@@ -81,6 +99,9 @@ public class BaseDatos {
                 if (t.getTipoVehiculo().equalsIgnoreCase(tarifa.getTipoVehiculo())) {
                     throw new ValidacionException("Ya existe el tipo de vehículo " + t.getTipoVehiculo() + ".");
                 }
+            }
+            if (sql != null) {
+                sql.guardarTarifa(tarifa);
             }
             tarifas.add(tarifa);
             tarifas.sort(Comparator.comparingInt(Tarifa::getId));
@@ -116,6 +137,9 @@ public class BaseDatos {
         synchronized (candado) {
             if (buscarMarcaPorNombre(marca.getNombre()) != null) {
                 throw new ValidacionException("Ya existe la marca " + marca.getNombre() + ".");
+            }
+            if (sql != null) {
+                sql.guardarMarca(marca);
             }
             marcas.add(marca);
         }
@@ -166,6 +190,9 @@ public class BaseDatos {
                     throw new ValidacionException("La marca " + modelo.getMarca() + " ya tiene el modelo " + m.getNombre() + ".");
                 }
             }
+            if (sql != null) {
+                sql.guardarModelo(modelo);
+            }
             modelos.add(modelo);
         }
     }
@@ -209,6 +236,9 @@ public class BaseDatos {
                             + ": ya se usó en el alquiler " + a.getCodigoBarras() + ".");
                 }
             }
+            if (sql != null) {
+                sql.eliminarModelo(modelo);
+            }
             modelos.remove(modelo);
         }
     }
@@ -221,6 +251,9 @@ public class BaseDatos {
                     throw new ValidacionException("No se puede eliminar la marca " + marca
                             + ": ya se usó en el alquiler " + a.getCodigoBarras() + ".");
                 }
+            }
+            if (sql != null) {
+                sql.eliminarMarca(marca);
             }
             modelos.removeIf(m -> m.getMarca() == marca);
             marcas.remove(marca);
@@ -255,6 +288,9 @@ public class BaseDatos {
         synchronized (candado) {
             if (buscarCliente(cliente.getDni()) != null) {
                 throw new ValidacionException("Ya existe un cliente con el DNI " + cliente.getDni() + ".");
+            }
+            if (sql != null) {
+                sql.guardarCliente(cliente);
             }
             clientes.add(cliente);
         }
@@ -296,6 +332,9 @@ public class BaseDatos {
                             + ": tiene alquileres registrados (" + a.getCodigoBarras() + ").");
                 }
             }
+            if (sql != null) {
+                sql.eliminarCliente(cliente);
+            }
             clientes.remove(cliente);
         }
     }
@@ -334,6 +373,13 @@ public class BaseDatos {
     /** Igual que el anterior, creando un Alquiler por hora o un AlquilerMensual según la modalidad. */
     public Alquiler registrarTicket(String placa, Tarifa tarifa, LocalDateTime horaEntrada, Cliente cliente,
                                     Usuario empleado, Modelo modelo, TipoAlquiler tipo) throws ValidacionException {
+        return registrarTicket(placa, tarifa, horaEntrada, cliente, empleado, modelo, tipo, null);
+    }
+
+    /** Igual que el anterior; con la base conectada y el turno dado, tambiÃ©n guarda el ticket en SQL Server. */
+    public Alquiler registrarTicket(String placa, Tarifa tarifa, LocalDateTime horaEntrada, Cliente cliente,
+                                    Usuario empleado, Modelo modelo, TipoAlquiler tipo, TurnoCaja turno)
+            throws ValidacionException {
         synchronized (candado) {
             Alquiler duplicado = buscarTicketEnCursoPorPlaca(placa);
             if (duplicado != null) {
@@ -350,6 +396,9 @@ public class BaseDatos {
             Alquiler ticket = tipo == TipoAlquiler.MENSUAL
                     ? new AlquilerMensual(placa, tarifa, horaEntrada, codigo, cliente, empleado, modelo)
                     : new Alquiler(placa, tarifa, horaEntrada, codigo, cliente, empleado, modelo);
+            if (sql != null && turno != null) {
+                sql.guardarTicket(ticket, turno);
+            }
             tickets.add(ticket);
             return ticket;
         }
