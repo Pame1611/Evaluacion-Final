@@ -89,6 +89,9 @@ public class CobrosServicio {
         if (nuevo == pago.getMetodoPago()) {
             throw new ValidacionException("El pago ya está registrado como " + nuevo + ".");
         }
+        if (bd.getSql() != null) {
+            bd.getSql().cambiarMetodoPago(pago, nuevo, u);
+        }
         pago.cambiarMetodoPago(nuevo);
     }
 }

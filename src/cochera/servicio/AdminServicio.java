@@ -133,6 +133,9 @@ public class AdminServicio {
         if (ticket.getEstado() == EstadoTicket.ANULADO) {
             throw new ValidacionException("El ticket ya estaba anulado.");
         }
+        if (bd.getSql() != null) {
+            bd.getSql().anularTicket(ticket, auth.getUsuarioActual());
+        }
         ticket.anular();
     }
 
@@ -157,10 +160,21 @@ public class AdminServicio {
         if (tarifa == null) {
             throw new ValidacionException("Tarifa no encontrada.");
         }
+        double antesBase = tarifa.getCostoBase();
+        double antesHora = tarifa.getSobrecargoHora();
+        double antesMensual = tarifa.getTarifaMensual();
         try {
             tarifa.actualizarPrecios(costoBase, sobrecargoHora, tarifaMensual);
         } catch (IllegalArgumentException e) {
             throw new ValidacionException(e.getMessage());
+        }
+        if (bd.getSql() != null) {
+            try {
+                bd.getSql().actualizarTarifa(tarifa, auth.getUsuarioActual());
+            } catch (ValidacionException e) {
+                tarifa.actualizarPrecios(antesBase, antesHora, antesMensual);   // la base no lo aceptÃ³: se deshace
+                throw e;
+            }
         }
         return tarifa;
     }

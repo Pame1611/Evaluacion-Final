@@ -10,6 +10,7 @@ import cochera.modelo.TurnoCaja;
 import cochera.modelo.Usuario;
 import cochera.util.Dinero;
 import cochera.util.Reloj;
+import java.time.LocalDateTime;
 
 /**
  * Apertura, consulta y cierre (arqueo) del turno de caja (app/actions/turno.ts).
@@ -33,6 +34,9 @@ public class TurnoServicio {
             throw new ValidacionException("Ya tienes un turno abierto.");
         }
         TurnoCaja turno = new TurnoCaja(empleado, reloj.ahora());
+        if (bd.getSql() != null) {
+            bd.getSql().guardarTurno(turno);
+        }
         bd.insertarTurno(turno);
         return turno;
     }
@@ -72,7 +76,12 @@ public class TurnoServicio {
             throw new ValidacionException("Monto de efectivo inválido.");
         }
         TurnoCaja turno = requerirTurnoAbierto("No tienes un turno abierto.");
-        turno.cerrar(reloj.ahora(), efectivoDeclarado, obtenerResumenPagos(turno).getEfectivo());
+        LocalDateTime cierre = reloj.ahora();
+        double efectivoSistema = obtenerResumenPagos(turno).getEfectivo();
+        if (bd.getSql() != null) {
+            bd.getSql().cerrarTurno(turno, cierre, efectivoDeclarado, efectivoSistema);
+        }
+        turno.cerrar(cierre, efectivoDeclarado, efectivoSistema);
         return turno;
     }
 }

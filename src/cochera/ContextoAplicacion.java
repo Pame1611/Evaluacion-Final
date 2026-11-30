@@ -1,7 +1,9 @@
 package cochera;
 
 import cochera.datos.BaseDatos;
+import cochera.datos.ConexionSQL;
 import cochera.datos.DatosIniciales;
+import cochera.datos.PersistenciaSQL;
 import cochera.impresion.Impresora;
 import cochera.impresion.ImpresoraArchivo;
 import cochera.impresion.ImpresoraTermicaConsola;
@@ -20,6 +22,8 @@ import cochera.servicio.VehiculoServicio;
 import cochera.servicio.VentaServicio;
 import cochera.util.Reloj;
 import java.io.File;
+import java.sql.Connection;
+import java.sql.SQLException;
 
 /**
  * Crea y conecta TODOS los objetos del sistema (inyección de dependencias manual).
@@ -28,7 +32,7 @@ import java.io.File;
 public class ContextoAplicacion {
 
     private final Reloj reloj = new Reloj();
-    private final BaseDatos baseDatos = new BaseDatos();
+    private final BaseDatos baseDatos;
     private final CalculadoraTarifa calculadora = new CalculadoraTarifa();
     private final AutenticacionServicio auth;
     private final TurnoServicio turnos;
@@ -55,9 +59,15 @@ public class ContextoAplicacion {
     public ContextoAplicacion(boolean cargarDatosDemostracion, Impresora impresoraPrincipal) {
         this.impresoraPrincipal = impresoraPrincipal;
         this.impresora = impresoraPrincipal;
-        DatosIniciales.cargar(baseDatos, reloj);
-        if (cargarDatosDemostracion) {
-            DatosIniciales.cargarDemostracion(baseDatos, reloj);
+        BaseDatos desdeSql = cargarDesdeSql();
+        if (desdeSql != null) {
+            baseDatos = desdeSql;                 // datos reales de SQL Server; cada cambio se guarda ahÃ­
+        } else {
+            baseDatos = new BaseDatos();          // sin base: datos de ejemplo en memoria, como antes
+            DatosIniciales.cargar(baseDatos, reloj);
+            if (cargarDatosDemostracion) {
+                DatosIniciales.cargarDemostracion(baseDatos, reloj);
+            }
         }
         auth = new AutenticacionServicio(baseDatos, reloj);
         turnos = new TurnoServicio(baseDatos, reloj, auth);
@@ -71,6 +81,33 @@ public class ContextoAplicacion {
         monitoreo = new MonitoreoServicio(baseDatos, reloj, auth, turnos, calculadora);
         admin = new AdminServicio(baseDatos, reloj, auth);
         exportador = new ExportadorCSV(new File("reportes"));
+    }
+
+    /**
+     * Si existe servidor.txt y SQL Server responde, carga todos los datos de la base
+     * (CRUD por JDBC). Si algo falla, devuelve null y la app sigue en memoria.
+     */
+    private static BaseDatos cargarDesdeSql() {
+        Connection con = ConexionSQL.conectar();
+        if (con == null) {
+            return null;
+        }
+        try {
+            BaseDatos bd = new BaseDatos();
+            PersistenciaSQL sql = new PersistenciaSQL(con);
+            sql.cargarEn(bd);
+            bd.setSql(sql);
+            return bd;
+        } catch (Exception e) {
+            System.out.println("[Base de datos] No se pudieron cargar los datos: " + e.getMessage()
+                    + " La app trabaja en memoria.");
+            try {
+                con.close();
+            } catch (SQLException ignorada) {
+                // ya no importa
+            }
+            return null;
+        }
     }
 
     /** Alterna entre la impresora principal y la de archivos (polimorfismo vía la interfaz Impresora). */
