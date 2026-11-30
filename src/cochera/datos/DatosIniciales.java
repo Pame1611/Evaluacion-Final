@@ -2,22 +2,29 @@ package cochera.datos;
 
 import cochera.excepcion.ValidacionException;
 import cochera.modelo.Administrador;
+import cochera.modelo.Alquiler;
+import cochera.modelo.Cliente;
 import cochera.modelo.Empleado;
+import cochera.modelo.Marca;
 import cochera.modelo.MetodoPago;
+import cochera.modelo.Modelo;
 import cochera.modelo.Pago;
 import cochera.modelo.Tarifa;
-import cochera.modelo.TicketCochera;
+import cochera.modelo.TipoAlquiler;
 import cochera.modelo.TurnoCaja;
-import cochera.servicio.CalculadoraTarifa;
+import cochera.modelo.Venta;
 import cochera.util.Reloj;
 import java.time.LocalDateTime;
 
 /**
- * Carga inicial de datos: tarifario real (schema.sql, sección 5),
- * usuarios de prueba y, opcionalmente, movimientos de demostración.
+ * Carga inicial de datos: tarifario por hora, usuarios de prueba (DNI + contraseña)
+ * y, opcionalmente, clientes y movimientos de demostración.
  */
 public final class DatosIniciales {
 
+    public static final String DNI_ADMIN = "11111111";
+    public static final String DNI_CAJERO1 = "22222222";
+    public static final String DNI_CAJERO2 = "33333333";
     public static final String CLAVE_DEMO_ADMIN = "admin123";
     public static final String CLAVE_DEMO_CAJERO = "cajero123";
 
@@ -25,80 +32,134 @@ public final class DatosIniciales {
     }
 
     public static void cargar(BaseDatos bd, Reloj reloj) {
-        cargarTarifario(bd);
         LocalDateTime ahora = reloj.ahora();
         try {
-            bd.insertarUsuario(new Administrador("admin@cochera.pe", CLAVE_DEMO_ADMIN, "Administrador General", ahora));
-            bd.insertarUsuario(new Empleado("cajero1@cochera.pe", CLAVE_DEMO_CAJERO, "Carlos Ramírez", ahora));
-            bd.insertarUsuario(new Empleado("cajero2@cochera.pe", CLAVE_DEMO_CAJERO, "Maria Torres", ahora));
+            cargarTarifario(bd);
+            cargarMarcasYModelos(bd);
+            bd.insertarUsuario(new Administrador(DNI_ADMIN, CLAVE_DEMO_ADMIN, "Administrador General", ahora));
+            bd.insertarUsuario(new Empleado(DNI_CAJERO1, CLAVE_DEMO_CAJERO, "Carlos Ramírez", ahora));
+            bd.insertarUsuario(new Empleado(DNI_CAJERO2, CLAVE_DEMO_CAJERO, "Maria Torres", ahora));
         } catch (ValidacionException e) {
             throw new IllegalStateException(e);
         }
     }
 
-    private static void cargarTarifario(BaseDatos bd) {
+    /**
+     * Tarifario: costo por bloque de 12 h, sobrecargo por hora extra y tarifa mensual de cada tipo
+     * de vehículo (el alquiler por mes tiene 10% de descuento sobre la tarifa mensual).
+     */
+    private static void cargarTarifario(BaseDatos bd) throws ValidacionException {
         Object[][] filas = {
-            {"Bicicleta", 3.00, 1.00},
-            {"Triciclo", 4.00, 1.00},
-            {"Moto Lineal", 4.00, 1.00},
-            {"Carretilla", 5.00, 1.00},
-            {"Mototaxi", 5.00, 1.00},
-            {"Auto", 6.00, 1.00},
-            {"Furgo Pequeño", 8.00, 1.00},
-            {"Camioneta Cerrada y Abierta", 8.00, 1.50},
-            {"Minivan Pequeña", 9.00, 1.50},
-            {"Furgon Grande", 10.00, 1.50},
-            {"Minivan Grande", 10.00, 1.50},
-            {"Camion 1 Eje", 12.00, 1.50},
-            {"Micro", 12.00, 1.50},
-            {"Maquinaria Pequeña", 12.00, 1.50},
-            {"Omnibus", 13.00, 1.50},
-            {"Mini Bus", 13.00, 1.50},
-            {"Camion 2 Ejes", 15.00, 1.50},
-            {"Maquinaria Grande", 15.00, 1.50},
-            {"Volquete", 15.00, 1.50},
-            {"Omnibus 2 Pisos", 20.00, 1.50},
-            {"Trailer Sin Carreta", 20.00, 1.50},
-            {"Trailer Con Carreta", 30.00, 1.50},
+            {"Bicicleta", 3.00, 1.00, 40.00},
+            {"Triciclo", 4.00, 1.00, 60.00},
+            {"Moto Lineal", 4.00, 1.00, 60.00},
+            {"Carretilla", 5.00, 1.00, 60.00},
+            {"Mototaxi", 5.00, 1.00, 80.00},
+            {"Auto", 6.00, 1.00, 200.00},
+            {"Furgo Pequeño", 8.00, 1.00, 250.00},
+            {"Camioneta Cerrada y Abierta", 8.00, 1.50, 300.00},
+            {"Minivan Pequeña", 9.00, 1.50, 300.00},
+            {"Furgon Grande", 10.00, 1.50, 350.00},
+            {"Minivan Grande", 10.00, 1.50, 350.00},
+            {"Camion 1 Eje", 12.00, 1.50, 400.00},
+            {"Micro", 12.00, 1.50, 400.00},
+            {"Maquinaria Pequeña", 12.00, 1.50, 400.00},
+            {"Omnibus", 13.00, 1.50, 450.00},
+            {"Mini Bus", 13.00, 1.50, 450.00},
+            {"Camion 2 Ejes", 15.00, 1.50, 500.00},
+            {"Maquinaria Grande", 15.00, 1.50, 500.00},
+            {"Volquete", 15.00, 1.50, 500.00},
+            {"Omnibus 2 Pisos", 20.00, 1.50, 650.00},
+            {"Trailer Sin Carreta", 20.00, 1.50, 650.00},
+            {"Trailer Con Carreta", 30.00, 1.50, 800.00},
         };
         for (int i = 0; i < filas.length; i++) {
-            bd.insertarTarifa(new Tarifa(i + 1, (String) filas[i][0], (Double) filas[i][1], (Double) filas[i][2]));
+            bd.insertarTarifa(new Tarifa(i + 1, (String) filas[i][0], (Double) filas[i][1], (Double) filas[i][2],
+                    (Double) filas[i][3]));
         }
     }
 
     /**
-     * Datos para la exposición: un turno cerrado de ayer con cobros y
+     * Marcas y modelos iniciales. Cada modelo tiene su tipo de vehículo (id del tarifario);
+     * cada marca tiene además el modelo "Desconocido" (sin tipo).
+     */
+    private static void cargarMarcasYModelos(BaseDatos bd) throws ValidacionException {
+        Object[][] catalogo = {
+            {Marca.DESCONOCIDO},
+            {"Toyota", "Yaris", 6, "Corolla", 6, "Hilux", 8, "Hiace", 11},
+            {"Nissan", "Sentra", 6, "Versa", 6, "Frontier", 8},
+            {"Hyundai", "Accent", 6, "Tucson", 8, "H-1", 9},
+            {"Kia", "Rio", 6, "Picanto", 6, "Sportage", 8},
+            {"Chevrolet", "Sail", 6, "N300", 7},
+            {"Honda", "CB190R", 3, "Wave 110", 3},
+            {"Bajaj", "Torito", 5, "Pulsar NS200", 3},
+            {"Mercedes-Benz", "Sprinter", 10, "Actros", 17},
+            {"Volvo", "B12M", 15, "FH", 22},
+        };
+        for (Object[] fila : catalogo) {
+            Marca marca = new Marca(bd.siguienteIdMarca(), (String) fila[0]);
+            bd.insertarMarca(marca);
+            bd.insertarModelo(new Modelo(bd.siguienteIdModelo(), Marca.DESCONOCIDO, marca, null));
+            for (int i = 1; i < fila.length; i += 2) {
+                bd.insertarModelo(new Modelo(bd.siguienteIdModelo(), (String) fila[i], marca,
+                        bd.buscarTarifa((Integer) fila[i + 1])));
+            }
+        }
+    }
+
+    /** Busca un modelo inicial por marca y nombre (para los datos de demostración). */
+    private static Modelo modelo(BaseDatos bd, String marca, String nombre) {
+        for (Modelo m : bd.modelosDeMarca(bd.buscarMarcaPorNombre(marca))) {
+            if (m.getNombre().equals(nombre)) {
+                return m;
+            }
+        }
+        throw new IllegalStateException("Modelo inicial no encontrado: " + marca + " " + nombre);
+    }
+
+    /**
+     * Datos para la exposición: clientes, un turno cerrado de ayer con 4 ventas y
      * 4 vehículos dentro con tiempos que muestran los casos de la regla de 12 h.
      */
     public static void cargarDemostracion(BaseDatos bd, Reloj reloj) {
         LocalDateTime ahora = reloj.ahora();
-        CalculadoraTarifa calc = new CalculadoraTarifa();
-        Empleado maria = (Empleado) bd.buscarUsuarioPorEmail("cajero2@cochera.pe");
+        Empleado carlos = (Empleado) bd.buscarUsuarioPorDni(DNI_CAJERO1);
+        Empleado maria = (Empleado) bd.buscarUsuarioPorDni(DNI_CAJERO2);
         try {
-            // ── Turno cerrado de ayer (María) con 4 cobros ──
-            LocalDateTime apertura = ahora.minusDays(1).withHour(7).withMinute(0).withSecond(0);
+            Cliente juan = new Cliente("45678912", "Juan Pérez Rojas", "949123456", ahora.minusDays(3));
+            Cliente rosa = new Cliente("47851236", "Rosa Díaz Vega", "", ahora.minusDays(3));
+            Cliente luis = new Cliente("41236987", "Luis Gómez Paredes", "961457823", ahora.minusDays(2));
+            Cliente ana = new Cliente("48521473", "Ana Castillo León", "", ahora.minusDays(1));
+            Cliente pedro = new Cliente("46587912", "Pedro Salazar Ruiz", "987654321", ahora.minusDays(1));
+            for (Cliente c : new Cliente[] {juan, rosa, luis, ana, pedro}) {
+                bd.insertarCliente(c);
+            }
+
+            // ── Turno cerrado de ayer (María) con 4 cobros, cada uno con su venta ──
+            LocalDateTime apertura = ahora.minusDays(1).withHour(7).withMinute(0).withSecond(0).withNano(0);
             TurnoCaja turnoAyer = new TurnoCaja(maria, apertura);
             bd.insertarTurno(turnoAyer);
 
-            // {placa, id tarifa, horas de estadía, hora de salida (desde la apertura), método}
+            // {placa, id tarifa, minutos de estadía, hora de salida (desde la apertura), método, cliente, modelo}
             Object[][] historicos = {
-                {"T7Y274", 6, 3, 4, MetodoPago.EFECTIVO},   // Auto
-                {"AJH908", 17, 13, 6, MetodoPago.YAPE},     // Camion 2 ejes (entró la noche anterior)
-                {"Z1I490", 3, 2, 8, MetodoPago.EFECTIVO},   // Moto lineal
-                {"T8R822", 8, 9, 10, MetodoPago.PLIN},      // Camioneta
+                {"T7Y274", 6, 190, 4, MetodoPago.EFECTIVO, juan, modelo(bd, "Kia", "Rio")},           // Auto, 3h10 -> base
+                {"AJH908", 17, 790, 6, MetodoPago.YAPE, luis, modelo(bd, "Mercedes-Benz", "Actros")}, // Camion 2 ejes, 13h10 -> base + 2 h extra
+                {"Z1I490", 3, 130, 8, MetodoPago.EFECTIVO, rosa, modelo(bd, "Bajaj", "Pulsar NS200")}, // Moto lineal, 2h10 -> base
+                {"T8R822", 8, 550, 10, MetodoPago.PLIN, juan, modelo(bd, "Nissan", "Frontier")},      // Camioneta, 9h10 -> base
             };
             double efectivo = 0;
             for (Object[] h : historicos) {
                 LocalDateTime salida = apertura.plusHours((Integer) h[3]);
-                LocalDateTime entrada = salida.minusHours((Integer) h[2]).minusMinutes(10);
+                LocalDateTime entrada = salida.minusMinutes((Integer) h[2]);
                 Tarifa tarifa = bd.buscarTarifa((Integer) h[1]);
-                TicketCochera t = new TicketCochera((String) h[0], tarifa, entrada,
-                        bd.generarCorrelativoTicket(entrada.getYear()));
+                Alquiler t = new Alquiler((String) h[0], tarifa, entrada,
+                        bd.generarCorrelativoTicket(entrada.getYear()), (Cliente) h[5], maria, (Modelo) h[6]);
                 bd.insertarTicket(t);
+                double monto = t.calcularMonto(salida);
                 t.registrarSalida(salida);
-                double monto = calc.calcular(entrada, salida, tarifa.getCostoBase(), tarifa.getSobrecargoHora()).getTarifaTotal();
                 Pago p = new Pago(t, turnoAyer, monto, (MetodoPago) h[4], salida);
                 bd.insertarPago(p);
+                bd.insertarVenta(new Venta(t.getCliente(), t, p));
                 if (h[4] == MetodoPago.EFECTIVO) {
                     efectivo += monto;
                 }
@@ -107,17 +168,24 @@ public final class DatosIniciales {
 
             // ── Vehículos que siguen dentro ──
             Object[][] dentro = {
-                {"ABC123", 6, 120},   // Auto, 2 h            -> tarifa base
-                {"XYZ789", 8, 710},   // Camioneta, 11 h 50 m -> tarifa base
-                {"BUS321", 15, 740},  // Omnibus, 12 h 20 m   -> gracia de 30 min
-                {"MTR456", 3, 785},   // Moto lineal, 13 h 05 m -> base + horas extra
+                {"ABC123", 6, 120, ana, modelo(bd, "Toyota", "Yaris")},     // Auto, 2 h             -> tarifa base, OK
+                {"XYZ789", 8, 710, rosa, modelo(bd, "Toyota", "Hilux")},    // Camioneta, 11 h 50 m  -> tarifa base, POR VENCER
+                {"BUS321", 15, 740, luis, modelo(bd, "Volvo", "B12M")},     // Omnibus, 12 h 20 m    -> gracia de 30 min, +12H
+                {"MTR456", 3, 785, juan, modelo(bd, "Honda", "CB190R")},    // Moto lineal, 13 h 05 m -> base + horas extra, +12H
             };
             for (Object[] d : dentro) {
                 LocalDateTime entrada = ahora.minusMinutes((Integer) d[2]);
-                TicketCochera t = new TicketCochera((String) d[0], bd.buscarTarifa((Integer) d[1]), entrada,
-                        bd.generarCorrelativoTicket(entrada.getYear()));
+                Alquiler t = new Alquiler((String) d[0], bd.buscarTarifa((Integer) d[1]), entrada,
+                        bd.generarCorrelativoTicket(entrada.getYear()), (Cliente) d[3], carlos, (Modelo) d[4]);
                 bd.insertarTicket(t);
             }
+
+            // ── Alquiler mensual: Pedro guarda 2 autos por mes (S/ 200.00 - 10% = S/ 180.00 cada uno) ──
+            LocalDateTime inicioMes = ahora.minusDays(3).withHour(8).withMinute(30).withSecond(0).withNano(0);
+            bd.registrarTicket("AMX111", bd.buscarTarifa(6), inicioMes, pedro, carlos,
+                    modelo(bd, "Toyota", "Corolla"), TipoAlquiler.MENSUAL);
+            bd.registrarTicket("AMX222", bd.buscarTarifa(6), inicioMes.plusMinutes(5), pedro, carlos,
+                    modelo(bd, "Kia", "Picanto"), TipoAlquiler.MENSUAL);
         } catch (ValidacionException e) {
             throw new IllegalStateException(e);
         }

@@ -10,11 +10,11 @@ import cochera.dto.ReporteTurno;
 import cochera.dto.ResumenPagos;
 import cochera.excepcion.CocheraException;
 import cochera.excepcion.ValidacionException;
+import cochera.modelo.Alquiler;
 import cochera.modelo.Empleado;
 import cochera.modelo.EstadoTicket;
 import cochera.modelo.Pago;
 import cochera.modelo.Tarifa;
-import cochera.modelo.TicketCochera;
 import cochera.modelo.TurnoCaja;
 import cochera.modelo.Usuario;
 import cochera.util.Dinero;
@@ -125,7 +125,7 @@ public class AdminServicio {
     }
 
     /** Anula el ticket; el pago queda como registro histórico. */
-    public void anularTicket(TicketCochera ticket) throws CocheraException {
+    public void anularTicket(Alquiler ticket) throws CocheraException {
         auth.requerirAdmin();
         if (ticket == null) {
             throw new ValidacionException("Ticket no encontrado.");
@@ -143,15 +143,22 @@ public class AdminServicio {
         return bd.listarTarifas();
     }
 
-    /** Solo cambia precios de una categoría existente; no crea ni elimina categorías. */
+    /** Cambia la tarifa base de 12 h y el sobrecargo de un tipo existente. Rechaza precios negativos. */
     public Tarifa actualizarTarifa(int id, double costoBase, double sobrecargoHora) throws CocheraException {
+        Tarifa tarifa = bd.buscarTarifa(id);
+        return actualizarTarifa(id, costoBase, sobrecargoHora, tarifa == null ? 0 : tarifa.getTarifaMensual());
+    }
+
+    /** Cambia la tarifa base, el sobrecargo y la tarifa mensual de un tipo existente. Rechaza precios negativos. */
+    public Tarifa actualizarTarifa(int id, double costoBase, double sobrecargoHora, double tarifaMensual)
+            throws CocheraException {
         auth.requerirAdmin();
         Tarifa tarifa = bd.buscarTarifa(id);
         if (tarifa == null) {
             throw new ValidacionException("Tarifa no encontrada.");
         }
         try {
-            tarifa.actualizarPrecios(costoBase, sobrecargoHora);
+            tarifa.actualizarPrecios(costoBase, sobrecargoHora, tarifaMensual);
         } catch (IllegalArgumentException e) {
             throw new ValidacionException(e.getMessage());
         }
@@ -169,7 +176,7 @@ public class AdminServicio {
 
         List<FilaExport> filas = new ArrayList<>();
         for (Pago p : pagos) {
-            TicketCochera t = p.getTicket();
+            Alquiler t = p.getTicket();
             String tipo = t.getTarifa().getTipoVehiculo();
             String nombreEmpleado = p.getTurno().getEmpleado().getNombreCompleto();
             if (!dentroDeRango(p.getCreadoEn(), desde, hasta)

@@ -9,13 +9,19 @@ import cochera.excepcion.CocheraException;
 import cochera.excepcion.ValidacionException;
 import cochera.impresion.TicketEntrada;
 import cochera.impresion.TicketSalida;
+import cochera.modelo.Alquiler;
+import cochera.modelo.Cliente;
+import cochera.modelo.Marca;
 import cochera.modelo.MetodoPago;
+import cochera.modelo.Modelo;
 import cochera.modelo.Pago;
 import cochera.modelo.Tarifa;
-import cochera.modelo.TicketCochera;
+import cochera.modelo.TipoAlquiler;
 import cochera.modelo.TurnoCaja;
+import cochera.servicio.CheckoutServicio;
 import cochera.servicio.CobrosServicio;
 import cochera.util.Dinero;
+import cochera.util.Dni;
 import cochera.util.FechaUtil;
 import cochera.util.Placa;
 import cochera.util.Texto;
@@ -145,17 +151,79 @@ public class MenuEmpleado extends MenuBase {
         ctx.getTurnos().requerirTurnoAbierto(
                 "No tienes un turno abierto. Abre tu turno desde el Inicio antes de registrar entradas.");
         consola.subtitulo("CHECK-IN - REGISTRAR ENTRADA");
+        String dni = consola.leerObligatorio("DNI del cliente (8 digitos): ");
+        Cliente cliente = ctx.getClientes().buscar(dni);
+        String nombre = "";
+        if (cliente != null) {
+            consola.info("  Cliente: " + cliente.getNombreCompleto());
+        } else {
+            Dni.validar(dni, "del cliente");
+            nombre = consola.leerTexto("Cliente nuevo. Nombre completo (ENTER = sin nombre): ");
+        }
         String placa = Placa.normalizar(consola.leerObligatorio("Placa (ej. ABC-123): "));
         if (placa.length() < 3) {
             throw new ValidacionException("La placa ingresada es demasiado corta.");
         }
         consola.info("  Placa: " + Placa.formatear(placa));
-        Tarifa tarifa = elegirTarifa(ctx.getCheckin().obtenerTarifario(), false);
+        Modelo modelo = elegirModelo();
+        Tarifa tarifa = modelo.getTipoVehiculo();
+        if (tarifa == null) {
+            tarifa = elegirTarifa(ctx.getCheckin().obtenerTarifario(), false);
+        } else {
+            consola.info("  Tipo de vehiculo del modelo: " + tarifa);
+        }
 
-        TicketCochera ticket = ctx.getCheckin().registrarEntrada(placa, tarifa.getId());
+        consola.info("  Modalidad: 1. " + TipoAlquiler.POR_HORA + "   2. " + TipoAlquiler.MENSUAL
+                + " (tarifa mensual " + Dinero.soles(tarifa.getTarifaMensual()) + ")");
+        TipoAlquiler tipo = leerOpcional("Modalidad (ENTER = por hora): ", 2) == 1 ? TipoAlquiler.MENSUAL
+                : TipoAlquiler.POR_HORA;
+
+        Alquiler ticket = ctx.getCheckin().registrarEntrada(dni, nombre, placa, modelo.getId(), tarifa.getId(), tipo);
         consola.exito("Entrada registrada: " + ticket.getCodigoBarras() + " | " + ticket.getPlacaFormateada()
                 + " | " + tarifa.getTipoVehiculo() + " | " + FechaUtil.hora(ticket.getHoraEntrada()));
         imprimir(new TicketEntrada(ticket));
+    }
+
+    /** Combo de marca y combo de modelo filtrado por la marca (ENTER = Desconocido). */
+    private Modelo elegirModelo() {
+        List<Marca> marcas = ctx.getVehiculos().listarMarcas();
+        consola.info("  Marcas:");
+        for (int i = 0; i < marcas.size(); i++) {
+            consola.info("   " + Texto.izquierda(String.valueOf(i + 1), 2) + ". " + marcas.get(i).getNombre());
+        }
+        Marca marca = marcas.get(leerOpcional("Marca (ENTER = Desconocido): ", marcas.size()));
+        List<Modelo> modelos = ctx.getVehiculos().modelosDe(marca);
+        if (modelos.size() > 1) {
+            consola.info("  Modelos de " + marca.getNombre() + ":");
+            for (int i = 0; i < modelos.size(); i++) {
+                Modelo m = modelos.get(i);
+                consola.info("   " + Texto.izquierda(String.valueOf(i + 1), 2) + ". " + m.getNombre()
+                        + (m.getTipoVehiculo() == null ? "" : "  (" + m.getTipoVehiculo().getTipoVehiculo() + ")"));
+            }
+        }
+        Modelo modelo = modelos.size() > 1 ? modelos.get(leerOpcional("Modelo (ENTER = Desconocido): ", modelos.size()))
+                : modelos.get(0);
+        consola.info("  Vehiculo: " + modelo.getDescripcion());
+        return modelo;
+    }
+
+    /** Lee un número de 1..max; ENTER devuelve el primero (índice 0). */
+    private int leerOpcional(String prompt, int max) {
+        while (true) {
+            String t = consola.leerTexto(prompt).trim();
+            if (t.isEmpty()) {
+                return 0;
+            }
+            try {
+                int n = Integer.parseInt(t);
+                if (n >= 1 && n <= max) {
+                    return n - 1;
+                }
+            } catch (NumberFormatException e) {
+                // se vuelve a pedir
+            }
+            consola.error("Escribe un numero entre 1 y " + max + ".");
+        }
     }
 
     // ─────────────────────── Check-out ───────────────────────
@@ -163,12 +231,26 @@ public class MenuEmpleado extends MenuBase {
     private void cobrarSalida() throws CocheraException {
         ctx.getTurnos().requerirTurnoAbierto("No tienes un turno abierto. Abre tu turno desde el Inicio.");
         consola.subtitulo("CHECK-OUT - COBRAR SALIDA");
-        String entrada = consola.leerTexto("Escanea el codigo de barras o escribe la placa (ENTER = volver): ");
+        String entrada = consola.leerTexto("Escanea el codigo, escribe la placa o el DNI del cliente (ENTER = volver): ");
         if (entrada.isEmpty()) {
             return;
         }
         CotizacionSalida cotizacion;
         try {
+            if (CheckoutServicio.esDni(entrada)) {
+                List<Alquiler> delCliente = ctx.getCheckout().alquileresEnCursoDeCliente(entrada);
+                consola.info("  Vehiculos dentro de " + delCliente.get(0).getCliente().getNombreCompleto() + ":");
+                for (int i = 0; i < delCliente.size(); i++) {
+                    Alquiler a = delCliente.get(i);
+                    consola.info("  " + (i + 1) + ". " + a.getCodigoBarras() + "  " + a.getPlacaFormateada()
+                            + "  " + a.getTarifa().getTipoVehiculo());
+                }
+                int n = delCliente.size() == 1 ? 1 : consola.leerEntero("Elige el vehiculo (0 = volver): ", 0, delCliente.size());
+                if (n == 0) {
+                    return;
+                }
+                entrada = delCliente.get(n - 1).getCodigoBarras();
+            }
             cotizacion = ctx.getCheckout().buscar(entrada);
         } catch (ValidacionException e) {
             consola.error(e.getMessage());
@@ -185,7 +267,7 @@ public class MenuEmpleado extends MenuBase {
 
     /** Desde "Autos dentro" se puede cobrar directo sin volver a escribir la placa. */
     @Override
-    protected void alSeleccionarVehiculo(TicketCochera ticket) throws CocheraException {
+    protected void alSeleccionarVehiculo(Alquiler ticket) throws CocheraException {
         CotizacionSalida cotizacion = ctx.getCheckout().buscarTicket(ticket.getCodigoBarras(), null);
         mostrarCotizacion(cotizacion.getTicket(), cotizacion.getTarifa());
         if (consola.confirmar("Cobrar la salida de este vehiculo ahora?")) {
@@ -278,12 +360,12 @@ public class MenuEmpleado extends MenuBase {
     }
 
     private void listarTicketsTurno() throws CocheraException {
-        List<TicketCochera> tickets = ctx.getCobros().obtenerTicketsTurno();
+        List<Alquiler> tickets = ctx.getCobros().obtenerTicketsTurno();
         if (tickets.isEmpty()) {
             consola.info("  Aun no has cobrado tickets en este turno.");
             return;
         }
-        for (TicketCochera t : tickets) {
+        for (Alquiler t : tickets) {
             Pago p = ctx.getBaseDatos().buscarPagoDeTicket(t);
             consola.info("  " + Texto.derecha(t.getCodigoBarras(), 16) + Texto.derecha(t.getPlacaFormateada(), 9)
                     + Texto.columna(t.getTarifa().getTipoVehiculo(), 21) + " "

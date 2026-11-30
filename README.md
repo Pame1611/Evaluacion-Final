@@ -1,164 +1,220 @@
 # Sistema de Gestión – Cochera Los Ángeles
 
-Sistema de escritorio diseñado para automatizar y optimizar el control de ingresos y salidas vehiculares, el cálculo de tarifas, la gestión de cobros y el arqueo de caja por turnos de la **Cochera Los Ángeles**, ubicada en la Av. José Gabriel Condorcanqui 1413, distrito de La Esperanza, Trujillo – Perú.
+Sistema de escritorio en **Java (Swing + NetBeans)** para controlar las entradas y salidas de vehículos, calcular el cobro, registrar clientes y ventas, manejar alquileres por mes y cuadrar la caja por turnos de la **Cochera Los Ángeles** (Av. José Gabriel Condorcanqui 1413, La Esperanza, Trujillo – Perú).
+
+> **Versión actual: v2.0.** Incluye los requerimientos RP-01 (cliente y venta), RP-02 (marca y modelo) y RP-03 (alquiler mensual con 10% de descuento), el inicio de sesión con DNI, la clase `Alquiler` con `calcularMonto()` y el registro de tipos de vehículo nuevos.
+
+**Documentación:** [Manual de usuario](docs/manual_usuario.md) · [Pruebas manuales](docs/pruebas_manuales.md) · [Documento técnico](docs/README.md)
 
 ---
 
-## 1. Introducción
+## Introducción y alcance
 
 La gestión diaria de un estacionamiento implica registrar continuamente entradas y salidas de vehículos, calcular montos según el tiempo de permanencia y la categoría vehicular, emitir comprobantes y cuadrar el dinero recaudado al final de cada turno. 
 
 Tradicionalmente, la Cochera Los Ángeles realizaba estos procesos de forma manual en papel, lo que generaba cinco problemas operativos principales:
 * **Control vehicular:** Dificultad para rastrear estancias prolongadas y consultar rápidamente por placa o número de ticket.
-* **Tarificación:** Errores de cálculo manual al aplicar tarifas base de 12 horas y sobrecargos por horas extra según el tipo de vehículo.
+* **Tarificación:** Errores de cálculo manual del monto según el tiempo de permanencia y el tipo de vehículo.
 * **Cobros:** Falta de vinculación ordenada entre cada ticket y su medio de pago (Efectivo, Yape o Plin).
 * **Turnos y arqueo:** Descuadres frecuentes al contrastar el efectivo físico con lo recaudado durante el turno y en el corte diario.
 * **Supervisión y datos:** Ausencia de historial estructurado, control de accesos por rol y reportes consolidados.
 
 Este proyecto surge para reemplazar el control manual por una plataforma digital ordenada, trazable y fácil de usar para personal con cualquier nivel de experiencia tecnológica.
 
----
-
-## 2. Descripción General del Proyecto
-
-### 2.1. Objetivo General
+### Objetivo general
 Automatizar el registro de vehículos, el cálculo de tarifas, el cobro de salidas y el control de caja por turnos de la Cochera Los Ángeles, mejorando la precisión operativa, la transparencia hacia los conductores y la supervisión administrativa.
 
-### 2.2. Alcance y Funcionalidades por Perfil
+### Alcance por perfil
 
 El sistema separa las operaciones en dos perfiles de usuario con permisos diferenciados:
 
 #### Perfil Empleado (Cajero)
 * **Gestión de Turno de Caja:** Apertura obligatoria de turno antes de operar (máximo un turno abierto a la vez por empleado), cierre de turno con declaración de efectivo físico y cálculo automático de diferencias (arqueo).
-* **Registro de Entrada (Check-in):** Registro de placa, tipo de vehículo (obligatorio), ubicación y observaciones. Genera automáticamente un código único con formato `TK-AAAA-NNNNNN` y un ticket térmico simulado de 58 mm.
+* **Registro de Entrada (Check-in):** DNI del cliente (se registra si es nuevo), placa, marca y modelo en combos ("Desconocido" por defecto), tipo de vehículo (obligatorio) y modalidad por hora o por mes. Genera automáticamente un código único con formato `TK-AAAA-NNNNNN` y un ticket térmico simulado de 58 mm.
 * **Monitoreo en Vivo (Autos dentro):** Visualización en tiempo real de los vehículos estacionados (actualización automática cada 5 segundos) con alertas visuales según el tiempo transcurrido:
   * **OK:** Menos de 10 horas.
   * **POR VENCER:** Entre 10 horas y menos de 12 horas.
   * **+12H:** 12 horas o más.
-* **Salida y Cobro (Check-out):** Búsqueda por placa o código de ticket, desglose automático del tiempo y monto a pagar, selección de método de pago (`Efectivo`, `Yape`, `Plin`), cálculo de vuelto en efectivo y emisión de comprobante simulado (Ticket, Boleta `B001` o Factura `F001`). Impide cobrar un ticket que ya fue pagado o anulado.
+  * En los alquileres por mes: **MENSUAL**, **POR VENCER (MES)** en los últimos 3 días y **+MES VENCIDO**.
+* **Salida y Cobro (Check-out):** Búsqueda por placa, código de ticket o DNI del cliente, desglose automático del tiempo y monto a pagar, selección de método de pago (`Efectivo`, `Yape`, `Plin`), cálculo de vuelto en efectivo y emisión del ticket de salida (comprobante interno simulado, con subtotal, descuento y total). Impide cobrar un ticket que ya fue pagado o anulado.
 
 #### Perfil Administrador
 * **Supervisión y Reportes:** Resumen diario de ingresos, vehículos dentro, distribución por método de pago, revisión de turnos cerrados y generación del **Cierre General de 2 PM**.
 * **Gestión de Pagos:** Consulta histórica por rango de fechas, corrección del método de pago y anulación de registros (conservando siempre la trazabilidad histórica).
-* **Mantenimiento de Tarifario:** Visualización y actualización de costos base y sobrecargos por categoría vehicular (con validación contra valores negativos).
-* **Gestión de Usuarios:** Registro y administración de empleados del sistema.
-* **Exportación de Datos:** Generación de reportes de ventas en formato `.csv` (14 columnas, compatible con Excel) y simulación de tickets térmicos en archivo `.txt`.
+* **Mantenimiento de Tarifario:** Visualización y actualización de la tarifa base por bloque de 12 h, el sobrecargo por hora extra y la tarifa mensual de cada tipo de vehículo, y registro de tipos nuevos (con validación contra valores negativos).
+* **Gestión de Usuarios:** Registro de empleados con DNI y contraseña.
+* **Clientes, marcas y modelos:** CRUD de clientes con sus ventas, y mantenimiento de marcas, modelos y tipos de vehículo.
+* **Alquiler mensual:** Consulta de alquileres por mes por cliente con el 10% de descuento por vehículo.
+* **Exportación de Datos:** Generación de reportes de ventas en formato `.csv` (una fila por cobro y fila de total, compatible con Excel) y simulación de tickets térmicos en archivo `.txt`.
 
-### 2.3. Regla de Negocio para Tarificación
-El cálculo de cobro se basa en bloques de 12 horas según la categoría del vehículo:
-1. **Estancia base:** Si el vehículo permanece menos de 12 horas, paga la tarifa base correspondiente a su categoría.
-2. **Tolerancia:** Pasadas las 12 horas, cuenta con **30 minutos de tolerancia gratuita**.
-3. **Horas extra:** A partir del minuto 31 adicional, cada fracción de hora se cobra como una hora extra completa según el sobrecargo de su categoría.
-4. **Tope de sobrecargo:** El acumulado de horas extra nunca supera el costo de un nuevo bloque base de 12 horas.
-
-### 2.4. Enfoque de Responsabilidad Social y Ética
+### Responsabilidad social y ética
 * **Ecoeficiencia:** Digitalización de registros para reducir el uso de cuadernos e impresión opcional de tickets físicos.
 * **Transparencia:** El conductor conoce su hora de ingreso, tiempo exacto y desglose tarifario antes de efectuar el pago.
 * **Privacidad y Marco Legal:** Protección de contraseñas mediante hash `SHA-256` y almacenamiento mínimo de datos personales en concordancia con la Ley de Protección de Datos Personales (Ley N.° 29733). Los comprobantes cuentan con series y correlativos simulados para control interno (sin conexión directa a SUNAT).
 
 ---
 
-## 3. Base de Datos y Modelo de Datos
+## 1. Requisitos
 
-### 3.1. Estrategia de Almacenamiento y Persistencia
-El sistema está estructurado sobre un **esquema relacional** que garantiza la integridad entre usuarios, turnos, tarifas, tickets y pagos:
-* **Entorno operativo actual:** Utiliza una capa de almacenamiento en memoria que replica la estructura y relaciones de las tablas del modelo relacional, precargada con un conjunto de datos iniciales para pruebas y demostraciones.
-* **Persistencia en archivos externos:** Genera archivos planos en disco para la operación diaria:
-  * **Reportes (`.csv`):** Exportación estructurada de 14 columnas para análisis financiero y apertura directa en hojas de cálculo (Excel).
-  * **Comprobantes (`.txt`):** Emulación de tira de papel térmico de 58 mm para tickets de entrada y salida.
+| Programa | Versión | Para qué |
+| :--- | :--- | :--- |
+| **JDK** (Java Development Kit) | 8 o superior (recomendado 17 o 21) | Compilar y ejecutar. NetBeans 17+ ya trae un JDK. |
+| **Apache NetBeans** | 12 o superior | Abrir el proyecto, editar los formularios y ejecutar. |
+| **SQL Server** + **SSMS** *(opcional)* | 2019 o superior (Express sirve) | Base de datos del proyecto (se conecta en un PR aparte, ver sección 3). |
+| **Driver JDBC de SQL Server** *(opcional)* | `mssql-jdbc` 12.x | Conectar Java con SQL Server. |
 
-### 3.2. Diagrama Entidad-Relación (ER)
+Comprueba el JDK con:
+
+```
+java -version
+javac -version
+```
+
+## 2. Cómo ejecutar
+
+### 2.1 Desde NetBeans (recomendado)
+
+1. `File > Open Project…` y elige la carpeta del repositorio (NetBeans la reconoce como proyecto por la carpeta `nbproject`).
+2. Clic derecho en el proyecto → `Clean and Build`.
+3. `Run` (F6). La clase principal es `cochera.Ejec_Cochera` (versión con ventanas).
+4. Inicia sesión con uno de los [usuarios de prueba](#4-usuarios-y-datos-de-prueba).
+
+Los formularios (`*.form`) se editan en la vista **Design** de NetBeans; el código dentro de `initComponents()` lo genera NetBeans y no se modifica a mano.
+
+### 2.2 Sin NetBeans (Windows)
+
+Doble clic en `ejecutar.bat`: compila todo en la carpeta `bin` y abre la versión con ventanas. También se puede hacer a mano:
+
+```
+javac -encoding UTF-8 -d bin src\cochera\*.java src\cochera\datos\*.java src\cochera\dto\*.java src\cochera\excepcion\*.java src\cochera\gui\*.java src\cochera\impresion\*.java src\cochera\modelo\*.java src\cochera\prueba\*.java src\cochera\servicio\*.java src\cochera\util\*.java src\cochera\vista\*.java
+java -cp bin cochera.Ejec_Cochera
+```
+
+Versión por consola (mismas reglas de negocio): `java -cp bin cochera.Ejec_CocheraConsola`
+
+### 2.3 Pruebas automáticas
+
+Después de compilar, cada prueba imprime `[PASA]` o `[FALLA]` y un resumen:
+
+```
+java -cp bin cochera.prueba.PruebaCalculoTarifa      (bloques de 12 h: 11h59, 12h00, 12h31, 25h...)
+java -cp bin cochera.prueba.PruebaFlujoOperativo     (login con DNI, turnos, entrada, salida, ventas, admin)
+java -cp bin cochera.prueba.PruebaMarcaModelo        (combos de marca/modelo, tipos de vehículo)
+java -cp bin cochera.prueba.PruebaAlquilerMensual    (10% de descuento por vehículo)
+```
+
+Resultado en la versión v2.0: **111 pruebas pasan, 0 fallan**. Los casos de prueba manuales están en [docs/pruebas_manuales.md](docs/pruebas_manuales.md).
+
+## 3. Base de datos
+
+### 3.1 Cómo funciona en esta versión
+
+La aplicación guarda los datos **en memoria** (`src/cochera/datos/BaseDatos.java`): cada lista es una tabla y antes de insertar o eliminar se validan las llaves primarias y foráneas igual que en la base real (por ejemplo, no se elimina un cliente con ventas). Al abrir el programa se cargan los datos de prueba de `DatosIniciales.java`. **Al cerrar el programa los datos se pierden.**
+
+La base de datos en **SQL Server** es la que diseñó el equipo (tablas `USUARIO`, `TURNO_CAJA`, `TARIFA`, `TICKET`, `PAGO`...). La conexión de la aplicación con esa base se sube en un **Pull Request aparte**; para que el código encaje, la base necesita las columnas y tablas de la v2.0 que se ven en el diagrama de la sección 3.4 (DNI del usuario, cliente, venta, marca, modelo, tarifa mensual y datos del alquiler mensual).
+
+### 3.2 Cómo crear la base
+
+1. Abre **SQL Server Management Studio (SSMS)** y conéctate a tu servidor (por ejemplo `localhost` o `localhost\SQLEXPRESS`).
+2. `File > Open > File…` → abre el script de la base del equipo → `Execute` (F5).
+3. Comprueba que se creó la base con `SELECT name FROM sys.databases;`
+
+### 3.3 Driver JDBC (para conectar Java con SQL Server)
+
+1. Descarga el **Microsoft JDBC Driver for SQL Server** desde la página oficial de Microsoft (archivo `mssql-jdbc-12.x.x.jre11.jar`; usa el `jre8` si trabajas con Java 8).
+2. En NetBeans: clic derecho en el proyecto → `Properties` → `Libraries` → `Classpath` → `Add JAR/Folder…` → elige el `.jar`.
+3. En *SQL Server Configuration Manager* habilita **TCP/IP** (puerto 1433) y reinicia el servicio; si vas a usar usuario y contraseña, activa la autenticación mixta.
+4. Cadena de conexión de ejemplo:
+
+```
+jdbc:sqlserver://localhost:1433;databaseName=CocheraLosAngeles;encrypt=true;trustServerCertificate=true;user=sa;password=TU_CLAVE
+```
+
+> La conexión JDBC de la aplicación a SQL Server todavía no está en este repositorio: la versión v2.0 trabaja con la base en memoria descrita arriba. Cuando se suba, usará este driver y esta cadena de conexión.
+
+### 3.4 Diagrama entidad–relación
 
 ```mermaid
 erDiagram
-    USUARIO ||--o{ TURNO_CAJA : "abre y cierra"
+    EMPLEADO ||--o{ TURNO_CAJA : "abre y cierra"
+    EMPLEADO ||--o{ ALQUILER : "registra"
+    CLIENTE ||--o{ ALQUILER : "alquila"
+    CLIENTE ||--o{ VENTA : "compra"
+    MARCA ||--o{ MODELO : "tiene"
+    TARIFA ||--o{ MODELO : "clasifica"
+    TARIFA ||--o{ ALQUILER : "define la tarifa de"
+    MODELO ||--o{ ALQUILER : "identifica"
+    ALQUILER ||--o| PAGO : "se paga con"
     TURNO_CAJA ||--o{ PAGO : "agrupa"
-    TARIFA ||--o{ TICKET_COCHERA : "define costo de"
-    TICKET_COCHERA ||--o| PAGO : "se liquida con"
+    METODO_PAGO ||--o{ PAGO : "se usa en"
+    ALQUILER ||--o| VENTA : "genera"
+    PAGO ||--|| VENTA : "respalda"
 
-    USUARIO {
-        int id PK
-        string email UK
-        string password_hash
-        string nombre_completo
-        string rol
-        string turno_asignado
-        boolean activo
-    }
-
-    TURNO_CAJA {
-        int id PK
-        int usuario_id FK
-        datetime fecha_apertura
-        datetime fecha_cierre
-        decimal efectivo_calculado
-        decimal efectivo_declarado
-        decimal diferencia
-        string estado
-    }
-
-    TARIFA {
-        int id PK
-        string tipo_vehiculo UK
-        decimal costo_base_12h
-        decimal sobrecargo_hora
-    }
-
-    TICKET_COCHERA {
-        int id PK
-        string codigo_ticket UK
-        string placa
-        int tarifa_id FK
-        datetime fecha_entrada
-        datetime fecha_salida
-        string ubicacion
-        string observacion
-        string estado
-    }
-
-    PAGO {
-        int id PK
-        int ticket_id FK
-        int turno_id FK
-        decimal monto_total
-        string metodo_pago
-        decimal monto_recibido
-        decimal vuelto
-        string tipo_comprobante
-        string serie_correlativo
-        datetime fecha_pago
-    }
+    EMPLEADO { char dni PK  string nombre_completo  string password_hash  string rol }
+    CLIENTE { char dni PK  string nombre_completo  string telefono }
+    MARCA { int id PK  string nombre UK }
+    MODELO { int id PK  int marca_id FK  string nombre  int tipo_vehiculo_id FK }
+    TARIFA { int id PK  string tipo_vehiculo UK  decimal costo_base_12h  decimal sobrecargo_hora  decimal tarifa_mensual }
+    ALQUILER { int id PK  string codigo_barras UK  string placa  char cliente_dni FK  char empleado_dni FK  int modelo_id FK  string tipo_alquiler  datetime fecha_entrada  datetime fecha_salida  date fecha_inicio  date fecha_fin  decimal descuento  string estado }
+    TURNO_CAJA { int id PK  char empleado_dni FK  datetime fecha_apertura  datetime fecha_cierre  string estado  decimal diferencia }
+    PAGO { int id PK  int alquiler_id FK  int turno_id FK  int metodo_pago_id FK  decimal monto_total }
+    VENTA { int id PK  char cliente_dni FK  int alquiler_id FK  int pago_id FK  decimal subtotal  decimal descuento  decimal total }
+    METODO_PAGO { int id PK  string nombre UK }
 ```
 
-### 3.3. Diccionario de Entidades Principales
+## 4. Usuarios y datos de prueba
 
-| Entidad / Tabla | Descripción | Campos Clave y Reglas |
-| :--- | :--- | :--- |
-| **`USUARIO`** | Almacena las cuentas de acceso del personal autorizado (Empleados y Administradores). | `id`, `email` (único), `password_hash` (cifrado en SHA-256), `nombre_completo`, `rol`, `turno_asignado` (`MAÑANA` / `NOCHE`), `activo`. |
-| **`TURNO_CAJA`** | Registra cada sesión de caja abierta por un empleado para controlar la recaudación. | `id`, `usuario_id`, `fecha_apertura`, `fecha_cierre`, `efectivo_calculado`, `efectivo_declarado`, `diferencia`, `estado`. *Regla:* Un empleado solo puede tener un turno abierto a la vez. |
-| **`TARIFA`** | Catálogo de categorías vehiculares y sus montos vigentes. | `id`, `tipo_vehiculo` (ej. Auto, Moto Lineal, Camioneta), `costo_base_12h`, `sobrecargo_hora`. *Regla:* No se permiten valores negativos. |
-| **`TICKET_COCHERA`** | Registro de cada estadía vehicular desde el ingreso hasta la salida o anulación. | `id`, `codigo_ticket` (único, formato `TK-AAAA-NNNNNN`), `placa`, `tarifa_id`, `fecha_entrada`, `fecha_salida`, `ubicacion`, `observacion`, `estado`. *Regla:* Impide registrar una placa que ya se encuentra activa dentro de la cochera. |
-| **`PAGO`** | Registro financiero que liquida un ticket y lo asocia al turno de caja del cajero que cobra. | `id`, `ticket_id`, `turno_id`, `monto_total`, `metodo_pago`, `monto_recibido`, `vuelto`, `tipo_comprobante`, `serie_correlativo` (`B001`/`F001`), `fecha_pago`. |
+| Perfil | DNI | Contraseña | Nombre |
+| :--- | :--- | :--- | :--- |
+| Administrador | `11111111` | `admin123` | Administrador General |
+| Cajero (vendedor) | `22222222` | `cajero123` | Carlos Ramírez |
+| Cajero (vendedor) | `33333333` | `cajero123` | Maria Torres |
 
-### 3.4. Catálogos y Dominios de Estados
-Para mantener la integridad de los datos, el modelo restringe los valores permitidos en los siguientes campos:
-* **Roles de Usuario:** `ADMINISTRADOR`, `EMPLEADO` (Cajero).
-* **Estados de Turno:** `ABIERTO`, `CERRADO`.
-* **Estados de Ticket:** `ACTIVO` (Dentro), `PAGADO`, `ANULADO`.
-* **Métodos de Pago:** `EFECTIVO`, `YAPE`, `PLIN`.
-* **Niveles de Alerta de Permanencia:** `OK` (< 10h), `POR VENCER` (10h – <12h), `+12H` ($\ge$ 12h).
+Clientes de demostración: `45678912` Juan Pérez Rojas, `47851236` Rosa Díaz Vega, `41236987` Luis Gómez Paredes, `48521473` Ana Castillo León y `46587912` Pedro Salazar Ruiz (tiene 2 autos por mes). Al iniciar hay 4 vehículos por hora dentro (con alertas OK, POR VENCER y +12H), 2 alquileres mensuales y un turno cerrado de ayer con 4 ventas. Desde **Herramientas de demostración** se puede adelantar el reloj para ver los cobros sin esperar.
 
-### 3.5. Cardinalidad y Relaciones
-1. **Usuario – Turno de Caja (`1:N`):** Un empleado puede abrir múltiples turnos a lo largo del tiempo, pero el sistema valida que solo exista uno en estado `ABIERTO` simultáneamente.
-2. **Tarifa – Ticket (`1:N`):** Una categoría tarifaria se aplica a múltiples tickets registrados en la cochera.
-3. **Ticket – Pago (`1:1`):** Un ticket se liquida mediante un único registro de pago; una vez marcado como `PAGADO` o `ANULADO`, se bloquea cualquier intento de cobro duplicado.
-4. **Turno de Caja – Pago (`1:N`):** Cada pago queda vinculado al turno activo del cajero que realiza el cobro (incluso si otro empleado registró el ingreso), permitiendo calcular el arqueo y detectar diferencias de efectivo con exactitud.
+## 5. Reglas de negocio
 
----
+* **Cobro por hora (bloques de 12 h)** – `Alquiler.calcularMonto()`:
+  1. Menos de 12 horas: paga la **tarifa base** de su tipo de vehículo.
+  2. Pasadas las 12 horas hay **30 minutos de tolerancia** gratis.
+  3. Desde el minuto 31, cada fracción de hora se cobra como **hora extra** completa (sobrecargo del tipo).
+  4. **Tope:** las horas extra nunca superan una tarifa base; cada 12 horas completas se cobra otro bloque.
+  Ej.: Auto (base S/ 6.00, hora extra S/ 1.00): 11h59 → S/ 6.00; 12h30 → S/ 6.00; 12h31 → S/ 7.00; 15h → S/ 9.00; 25h → S/ 13.00.
+* **Alquiler por mes** – `AlquilerMensual` **hereda** de `Alquiler` y **redefine** `calcularMonto()`: tarifa mensual del tipo × 0.90. El 10% se aplica **por vehículo**: un cliente con 2 autos de S/ 200.00 paga S/ 360.00. Guarda fecha de inicio y de fin (30 días); si se pasa del mes se cobra otro mes. El cobro por bloques de 12 h no cambia.
+* **Cliente y venta** – Cada entrada pide el DNI del cliente (8 dígitos) y lo registra si es nuevo. Cada cobro genera una **venta** con el DNI del cliente como llave foránea; no hay venta sin cliente y no se elimina un cliente con ventas.
+* **Marca y modelo** – Combo de marca y combo de modelo filtrado por la marca; por defecto "Desconocido". Cada modelo tiene su tipo de vehículo, del que sale la tarifa.
+* **Turnos y caja** – Sin turno abierto no se registra ni se cobra. El pago queda en el turno de quien cobra. Al cerrar: diferencia = efectivo declarado − efectivo del sistema (Yape y Plin no entran).
+* **Alertas** – Por hora: OK (< 10 h), POR VENCER (10 h a < 12 h), +12H. Por mes: MENSUAL, POR VENCER (MES) en los últimos 3 días y +MES VENCIDO.
+* **Seguridad** – Contraseñas con hash SHA-256; solo el administrador crea cuentas y ve Mantenimiento (tarifario, usuarios, clientes, marcas y modelos).
 
-## 4. Equipo de Desarrollo (Grupo 3)
+## 6. Estructura del proyecto
 
-Proyecto desarrollado por estudiantes de la carrera de Ingeniería de Sistemas Computacionales – Universidad Privada del Norte (UPN), Trujillo – Perú:
+```
+src/cochera/
+├── modelo/      Usuario, Empleado, Administrador, Cliente, Venta, Alquiler, AlquilerMensual,
+│                TipoAlquiler, Marca, Modelo, Tarifa, TurnoCaja, Pago
+├── datos/       BaseDatos (en memoria, con llaves primarias y foráneas) y DatosIniciales
+├── servicio/    Autenticacion, Checkin, Checkout, Cliente, Venta, Vehiculo, AlquilerMensual,
+│                Turno, Cobros, Monitoreo, Admin y ExportadorCSV
+├── dto/         Resultados y reportes (ResultadoTarifa, CierreGeneral, KpiHoy...)
+├── impresion/   Tickets de 58 mm (TicketEntrada, TicketSalida) e impresoras simuladas
+├── gui/         Formularios NetBeans (FrmLogin, FrmPrincipal y una pestaña JPanel por tarea)
+├── vista/       Menús de la versión por consola
+├── util/        Dinero, FechaUtil, Placa, Dni, Reloj, Texto
+└── prueba/      Pruebas automáticas
+docs/            Manual de usuario, pruebas manuales, documento técnico, capturas y diagramas
+```
+
+## 7. Flujo de trabajo en Git
+
+* `principal`: versiones estables, marcadas con las etiquetas **v1.0** (sistema base con cobro por bloques de 12 h) y **v2.0** (esta versión).
+* `develop`: rama de integración; todo entra por Pull Request.
+* `feature/*`: una rama por requerimiento. En la v2.0: `feature/cliente-venta` (PR #7, RP-01), `feature/marca-modelo` (PR #8, RP-02) y `feature/alquiler-mensual` (PR #9, RP-03).
+* Commits con *Conventional Commits*: `feat(modelo): …`, `feat(gui): …`, `test: …`, `docs: …`.
+
+## 8. Equipo de desarrollo (Grupo 3)
+
+Estudiantes de Ingeniería de Sistemas Computacionales – Universidad Privada del Norte (UPN), Trujillo – Perú. Curso: Técnicas de Programación Orientada a Objetos.
 
 * **Araujo Lazo, Pamela Lisette**
 * **Cabrera Castillo, Nilton Manolo**
