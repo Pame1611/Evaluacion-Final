@@ -50,7 +50,7 @@ El sistema separa las operaciones en dos perfiles de usuario con permisos difere
 ### Responsabilidad social y ética
 * **Ecoeficiencia:** Digitalización de registros para reducir el uso de cuadernos e impresión opcional de tickets físicos.
 * **Transparencia:** El conductor conoce su hora de ingreso, tiempo exacto y desglose tarifario antes de efectuar el pago.
-* **Privacidad y Marco Legal:** Protección de contraseñas mediante hash `SHA-256` y almacenamiento mínimo de datos personales en concordancia con la Ley de Protección de Datos Personales (Ley N.° 29733). Los comprobantes cuentan con series y correlativos simulados para control interno (sin conexión directa a SUNAT).
+* **Privacidad y Marco Legal:** Protección de contraseñas mediante hash `SHA-256` y almacenamiento mínimo de datos personales en concordancia con la Ley de Protección de Datos Personales (Ley N.° 29733). Los comprobantes son notas de venta (serie `NV01`, por ejemplo `NV01-000001`) con correlativo simulado para control interno.
 
 ---
 
@@ -127,7 +127,7 @@ La base de datos en **SQL Server** es la que diseñó el equipo (tablas `USUARIO
 4. Cadena de conexión de ejemplo:
 
 ```
-jdbc:sqlserver://localhost:1433;databaseName=CocheraLosAngeles;encrypt=true;trustServerCertificate=true;user=sa;password=TU_CLAVE
+jdbc:sqlserver://localhost:1433;databaseName=CocheraLosAngeles;encrypt=true;trustServerCertificate=true;integratedSecurity=true
 ```
 
 > La conexión JDBC de la aplicación a SQL Server todavía no está en este repositorio: la versión v2.0 trabaja con la base en memoria descrita arriba. Cuando se suba, usará este driver y esta cadena de conexión.
