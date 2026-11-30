@@ -5,7 +5,8 @@ import cochera.modelo.Tarifa;
 import cochera.util.Dinero;
 
 /**
- * Pestaña "Tarifario" (JPanel Form): el administrador cambia la tarifa base y el sobrecargo por hora.
+ * Pestaña "Tarifario" (JPanel Form): el administrador cambia la tarifa base de 12 h y el sobrecargo
+ * por hora extra de cada tipo de vehículo.
  */
 public class PnlTarifario extends javax.swing.JPanel implements Refrescable {
 
@@ -110,7 +111,7 @@ public class PnlTarifario extends javax.swing.JPanel implements Refrescable {
         gridBagConstraints.gridx = 0;
         gridBagConstraints.gridy = 2;
         gridBagConstraints.anchor = java.awt.GridBagConstraints.WEST;
-        gridBagConstraints.insets = new java.awt.Insets(16, 0, 0, 0);
+        gridBagConstraints.insets = new java.awt.Insets(14, 0, 0, 0);
         pnlEdicion.add(lblBase, gridBagConstraints);
 
         txtBase.setColumns(8);
@@ -129,7 +130,7 @@ public class PnlTarifario extends javax.swing.JPanel implements Refrescable {
         gridBagConstraints.gridx = 0;
         gridBagConstraints.gridy = 4;
         gridBagConstraints.anchor = java.awt.GridBagConstraints.WEST;
-        gridBagConstraints.insets = new java.awt.Insets(12, 0, 0, 0);
+        gridBagConstraints.insets = new java.awt.Insets(10, 0, 0, 0);
         pnlEdicion.add(lblExtra, gridBagConstraints);
 
         txtExtra.setColumns(8);
@@ -152,17 +153,17 @@ public class PnlTarifario extends javax.swing.JPanel implements Refrescable {
         gridBagConstraints.gridx = 0;
         gridBagConstraints.gridy = 6;
         gridBagConstraints.anchor = java.awt.GridBagConstraints.WEST;
-        gridBagConstraints.insets = new java.awt.Insets(16, 0, 0, 0);
+        gridBagConstraints.insets = new java.awt.Insets(12, 0, 0, 0);
         pnlEdicion.add(btnGuardar, gridBagConstraints);
 
         lblNota.setFont(new java.awt.Font("Segoe UI", 0, 12)); // NOI18N
         lblNota.setForeground(new java.awt.Color(113, 113, 122));
-        lblNota.setText("<html>Regla de cobro: tarifa base por cada bloque de 12 h. Pasados 30 minutos del bloque se cobra cada hora o fracción, sin superar la tarifa base.</html>");
+        lblNota.setText("<html><body style=\"width:215px\">Regla de cobro: tarifa base por cada bloque de 12 h. Pasados 30 minutos del bloque se cobra cada hora o fracción, sin superar la tarifa base.</body></html>");
         gridBagConstraints = new java.awt.GridBagConstraints();
         gridBagConstraints.gridx = 0;
         gridBagConstraints.gridy = 7;
         gridBagConstraints.fill = java.awt.GridBagConstraints.HORIZONTAL;
-        gridBagConstraints.insets = new java.awt.Insets(20, 0, 0, 0);
+        gridBagConstraints.insets = new java.awt.Insets(14, 0, 0, 0);
         pnlEdicion.add(lblNota, gridBagConstraints);
 
         lblRelleno.setFont(new java.awt.Font("Segoe UI", 0, 13)); // NOI18N

@@ -2,22 +2,26 @@ package cochera.datos;
 
 import cochera.excepcion.ValidacionException;
 import cochera.modelo.Administrador;
+import cochera.modelo.Alquiler;
+import cochera.modelo.Cliente;
 import cochera.modelo.Empleado;
 import cochera.modelo.MetodoPago;
 import cochera.modelo.Pago;
 import cochera.modelo.Tarifa;
-import cochera.modelo.TicketCochera;
 import cochera.modelo.TurnoCaja;
-import cochera.servicio.CalculadoraTarifa;
+import cochera.modelo.Venta;
 import cochera.util.Reloj;
 import java.time.LocalDateTime;
 
 /**
- * Carga inicial de datos: tarifario real (schema.sql, sección 5),
- * usuarios de prueba y, opcionalmente, movimientos de demostración.
+ * Carga inicial de datos: tarifario por hora, usuarios de prueba (DNI + contraseña)
+ * y, opcionalmente, clientes y movimientos de demostración.
  */
 public final class DatosIniciales {
 
+    public static final String DNI_ADMIN = "11111111";
+    public static final String DNI_CAJERO1 = "22222222";
+    public static final String DNI_CAJERO2 = "33333333";
     public static final String CLAVE_DEMO_ADMIN = "admin123";
     public static final String CLAVE_DEMO_CAJERO = "cajero123";
 
@@ -28,14 +32,15 @@ public final class DatosIniciales {
         cargarTarifario(bd);
         LocalDateTime ahora = reloj.ahora();
         try {
-            bd.insertarUsuario(new Administrador("admin@cochera.pe", CLAVE_DEMO_ADMIN, "Administrador General", ahora));
-            bd.insertarUsuario(new Empleado("cajero1@cochera.pe", CLAVE_DEMO_CAJERO, "Carlos Ramírez", ahora));
-            bd.insertarUsuario(new Empleado("cajero2@cochera.pe", CLAVE_DEMO_CAJERO, "Maria Torres", ahora));
+            bd.insertarUsuario(new Administrador(DNI_ADMIN, CLAVE_DEMO_ADMIN, "Administrador General", ahora));
+            bd.insertarUsuario(new Empleado(DNI_CAJERO1, CLAVE_DEMO_CAJERO, "Carlos Ramírez", ahora));
+            bd.insertarUsuario(new Empleado(DNI_CAJERO2, CLAVE_DEMO_CAJERO, "Maria Torres", ahora));
         } catch (ValidacionException e) {
             throw new IllegalStateException(e);
         }
     }
 
+    /** Tarifario: costo por bloque de 12 h y sobrecargo por hora extra de cada tipo de vehículo. */
     private static void cargarTarifario(BaseDatos bd) {
         Object[][] filas = {
             {"Bicicleta", 3.00, 1.00},
@@ -67,38 +72,48 @@ public final class DatosIniciales {
     }
 
     /**
-     * Datos para la exposición: un turno cerrado de ayer con cobros y
+     * Datos para la exposición: clientes, un turno cerrado de ayer con 4 ventas y
      * 4 vehículos dentro con tiempos que muestran los casos de la regla de 12 h.
      */
     public static void cargarDemostracion(BaseDatos bd, Reloj reloj) {
         LocalDateTime ahora = reloj.ahora();
-        CalculadoraTarifa calc = new CalculadoraTarifa();
-        Empleado maria = (Empleado) bd.buscarUsuarioPorEmail("cajero2@cochera.pe");
+        Empleado carlos = (Empleado) bd.buscarUsuarioPorDni(DNI_CAJERO1);
+        Empleado maria = (Empleado) bd.buscarUsuarioPorDni(DNI_CAJERO2);
         try {
-            // ── Turno cerrado de ayer (María) con 4 cobros ──
-            LocalDateTime apertura = ahora.minusDays(1).withHour(7).withMinute(0).withSecond(0);
+            Cliente juan = new Cliente("45678912", "Juan Pérez Rojas", "949123456", ahora.minusDays(3));
+            Cliente rosa = new Cliente("47851236", "Rosa Díaz Vega", "", ahora.minusDays(3));
+            Cliente luis = new Cliente("41236987", "Luis Gómez Paredes", "961457823", ahora.minusDays(2));
+            Cliente ana = new Cliente("48521473", "Ana Castillo León", "", ahora.minusDays(1));
+            Cliente pedro = new Cliente("46587912", "Pedro Salazar Ruiz", "987654321", ahora.minusDays(1));
+            for (Cliente c : new Cliente[] {juan, rosa, luis, ana, pedro}) {
+                bd.insertarCliente(c);
+            }
+
+            // ── Turno cerrado de ayer (María) con 4 cobros, cada uno con su venta ──
+            LocalDateTime apertura = ahora.minusDays(1).withHour(7).withMinute(0).withSecond(0).withNano(0);
             TurnoCaja turnoAyer = new TurnoCaja(maria, apertura);
             bd.insertarTurno(turnoAyer);
 
-            // {placa, id tarifa, horas de estadía, hora de salida (desde la apertura), método}
+            // {placa, id tarifa, minutos de estadía, hora de salida (desde la apertura), método, cliente}
             Object[][] historicos = {
-                {"T7Y274", 6, 3, 4, MetodoPago.EFECTIVO},   // Auto
-                {"AJH908", 17, 13, 6, MetodoPago.YAPE},     // Camion 2 ejes (entró la noche anterior)
-                {"Z1I490", 3, 2, 8, MetodoPago.EFECTIVO},   // Moto lineal
-                {"T8R822", 8, 9, 10, MetodoPago.PLIN},      // Camioneta
+                {"T7Y274", 6, 190, 4, MetodoPago.EFECTIVO, juan},   // Auto, 3h10         -> base
+                {"AJH908", 17, 790, 6, MetodoPago.YAPE, luis},      // Camion 2 ejes, 13h10 -> base + 2 h extra
+                {"Z1I490", 3, 130, 8, MetodoPago.EFECTIVO, rosa},   // Moto lineal, 2h10  -> base
+                {"T8R822", 8, 550, 10, MetodoPago.PLIN, juan},      // Camioneta, 9h10    -> base
             };
             double efectivo = 0;
             for (Object[] h : historicos) {
                 LocalDateTime salida = apertura.plusHours((Integer) h[3]);
-                LocalDateTime entrada = salida.minusHours((Integer) h[2]).minusMinutes(10);
+                LocalDateTime entrada = salida.minusMinutes((Integer) h[2]);
                 Tarifa tarifa = bd.buscarTarifa((Integer) h[1]);
-                TicketCochera t = new TicketCochera((String) h[0], tarifa, entrada,
-                        bd.generarCorrelativoTicket(entrada.getYear()));
+                Alquiler t = new Alquiler((String) h[0], tarifa, entrada,
+                        bd.generarCorrelativoTicket(entrada.getYear()), (Cliente) h[5], maria);
                 bd.insertarTicket(t);
+                double monto = t.calcularMonto(salida);
                 t.registrarSalida(salida);
-                double monto = calc.calcular(entrada, salida, tarifa.getCostoBase(), tarifa.getSobrecargoHora()).getTarifaTotal();
                 Pago p = new Pago(t, turnoAyer, monto, (MetodoPago) h[4], salida);
                 bd.insertarPago(p);
+                bd.insertarVenta(new Venta(t.getCliente(), t, p));
                 if (h[4] == MetodoPago.EFECTIVO) {
                     efectivo += monto;
                 }
@@ -107,15 +122,15 @@ public final class DatosIniciales {
 
             // ── Vehículos que siguen dentro ──
             Object[][] dentro = {
-                {"ABC123", 6, 120},   // Auto, 2 h            -> tarifa base
-                {"XYZ789", 8, 710},   // Camioneta, 11 h 50 m -> tarifa base
-                {"BUS321", 15, 740},  // Omnibus, 12 h 20 m   -> gracia de 30 min
-                {"MTR456", 3, 785},   // Moto lineal, 13 h 05 m -> base + horas extra
+                {"ABC123", 6, 120, ana},    // Auto, 2 h             -> tarifa base, OK
+                {"XYZ789", 8, 710, rosa},   // Camioneta, 11 h 50 m  -> tarifa base, POR VENCER
+                {"BUS321", 15, 740, luis},  // Omnibus, 12 h 20 m    -> gracia de 30 min, +12H
+                {"MTR456", 3, 785, juan},   // Moto lineal, 13 h 05 m -> base + horas extra, +12H
             };
             for (Object[] d : dentro) {
                 LocalDateTime entrada = ahora.minusMinutes((Integer) d[2]);
-                TicketCochera t = new TicketCochera((String) d[0], bd.buscarTarifa((Integer) d[1]), entrada,
-                        bd.generarCorrelativoTicket(entrada.getYear()));
+                Alquiler t = new Alquiler((String) d[0], bd.buscarTarifa((Integer) d[1]), entrada,
+                        bd.generarCorrelativoTicket(entrada.getYear()), (Cliente) d[3], carlos);
                 bd.insertarTicket(t);
             }
         } catch (ValidacionException e) {

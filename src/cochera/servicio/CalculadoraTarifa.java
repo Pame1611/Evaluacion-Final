@@ -1,53 +1,40 @@
 package cochera.servicio;
 
 import cochera.dto.ResultadoTarifa;
-import cochera.modelo.TicketCochera;
+import cochera.modelo.Alquiler;
 import cochera.util.Dinero;
 import cochera.util.FechaUtil;
 import java.time.LocalDateTime;
 
 /**
- * FUENTE DE VERDAD ÚNICA del cálculo de tarifas (lib/tarifa.ts).
+ * Arma el detalle del cobro (bloques, horas extra y total) para mostrarlo en pantalla y en el ticket.
  *
- * Regla de "bloques de 12 horas" (aprobada 2026-07-15):
- *   k     = bloques completos de 12 h transcurridos.
- *   Si k == 0  -> se cobra la tarifa base (TB), sin importar cuánto tiempo pasó.
- *   Si k >= 1:
- *       hExt = horas restantes después del último bloque completo.
- *       Si hExt <= 0.5 (30 min de gracia) -> cRem = 0.
- *       Si hExt >  0.5 -> cRem = min(ceil(hExt) * S, TB).
- *       total = TB * k + cRem.
+ * La regla de "bloques de 12 horas" vive en el modelo, en Alquiler.calcularMonto():
+ *   k = bloques completos de 12 h. Si k == 0 se cobra la tarifa base (TB).
+ *   Si k >= 1: horas extra pasados 30 min de gracia; cRem = min(horas extra x S, TB);
+ *   total = TB x k + cRem.
  */
 public class CalculadoraTarifa {
 
-    public static final double HORAS_POR_BLOQUE = 12.0;
-    public static final double HORAS_DE_GRACIA = 0.5;
+    public static final double HORAS_POR_BLOQUE = Alquiler.HORAS_POR_BLOQUE;
+    public static final double HORAS_DE_GRACIA = Alquiler.HORAS_DE_GRACIA;
 
+    /** Calcula entre dos instantes con una tarifa base y un sobrecargo dados. */
     public ResultadoTarifa calcular(LocalDateTime entrada, LocalDateTime ahora, double costoBase, double sobrecargoHora) {
         long minutos = Math.max(0, FechaUtil.minutosEntre(entrada, ahora));
-        double t = minutos / 60.0;                         // horas totales (decimal)
-        long k = (long) Math.floor(t / HORAS_POR_BLOQUE);  // bloques completos de 12 h
-        double hExt = t - k * HORAS_POR_BLOQUE;            // horas del bloque en curso
-
-        double total;
-        double cRem = 0;
-        int horasExtra = 0;
-
-        if (k == 0) {
-            total = costoBase;                             // menos de 12 h: tarifa base fija
-        } else {
-            if (hExt > HORAS_DE_GRACIA) {
-                horasExtra = (int) Math.ceil(hExt);
-                cRem = Math.min(horasExtra * sobrecargoHora, costoBase); // tope: no supera la tarifa base
-            }
-            total = costoBase * k + cRem;
-        }
-        return new ResultadoTarifa(minutos, Math.max(1, k), Dinero.redondear(total), horasExtra, Dinero.redondear(cRem));
+        return detalle(minutos, costoBase, sobrecargoHora, Alquiler.montoPorBloques(minutos, costoBase, sobrecargoHora));
     }
 
-    /** Calcula con la tarifa vigente del tipo de vehículo del ticket. */
-    public ResultadoTarifa calcular(TicketCochera ticket, LocalDateTime ahora) {
-        return calcular(ticket.getHoraEntrada(), ahora,
-                ticket.getTarifa().getCostoBase(), ticket.getTarifa().getSobrecargoHora());
+    /** Calcula con la tarifa vigente del tipo de vehículo del alquiler (usa alquiler.calcularMonto()). */
+    public ResultadoTarifa calcular(Alquiler alquiler, LocalDateTime ahora) {
+        return detalle(alquiler.minutosHasta(ahora), alquiler.getTarifa().getCostoBase(),
+                alquiler.getTarifa().getSobrecargoHora(), alquiler.calcularMonto(ahora));
+    }
+
+    private static ResultadoTarifa detalle(long minutos, double costoBase, double sobrecargoHora, double total) {
+        long k = Alquiler.bloquesCompletos(minutos);
+        int horasExtra = Alquiler.horasExtra(minutos);
+        double cRem = k == 0 ? 0 : Math.min(horasExtra * sobrecargoHora, costoBase);
+        return new ResultadoTarifa(minutos, Math.max(1, k), total, horasExtra, Dinero.redondear(cRem));
     }
 }

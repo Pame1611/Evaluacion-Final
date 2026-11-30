@@ -1,7 +1,9 @@
 package cochera.dto;
 
 /**
- * Resultado del cálculo de tarifa (interface ResultadoTarifa de lib/tarifa.ts).
+ * Detalle del monto de un alquiler al momento del cálculo (regla de bloques de 12 h):
+ * minutos, bloques, horas extra, subtotal, descuento y total.
+ * El total siempre sale de Alquiler.calcularMonto().
  */
 public class ResultadoTarifa {
 
@@ -10,13 +12,22 @@ public class ResultadoTarifa {
     private final double tarifaTotal;
     private final int horasExtra;
     private final double montoSobrecargo;
+    private final double subtotal;
+    private final double descuento;
 
     public ResultadoTarifa(long minutos, long bloques, double tarifaTotal, int horasExtra, double montoSobrecargo) {
+        this(minutos, bloques, tarifaTotal, horasExtra, montoSobrecargo, tarifaTotal, 0);
+    }
+
+    public ResultadoTarifa(long minutos, long bloques, double tarifaTotal, int horasExtra, double montoSobrecargo,
+                           double subtotal, double descuento) {
         this.minutos = minutos;
         this.bloques = bloques;
         this.tarifaTotal = tarifaTotal;
         this.horasExtra = horasExtra;
         this.montoSobrecargo = montoSobrecargo;
+        this.subtotal = subtotal;
+        this.descuento = descuento;
     }
 
     /** Minutos totales de estadía (redondeado hacia abajo). */
@@ -29,6 +40,7 @@ public class ResultadoTarifa {
         return bloques;
     }
 
+    /** Monto a cobrar. */
     public double getTarifaTotal() {
         return tarifaTotal;
     }
@@ -40,5 +52,14 @@ public class ResultadoTarifa {
 
     public double getMontoSobrecargo() {
         return montoSobrecargo;
+    }
+
+    /** Monto antes de descuentos. */
+    public double getSubtotal() {
+        return subtotal;
+    }
+
+    public double getDescuento() {
+        return descuento;
     }
 }
