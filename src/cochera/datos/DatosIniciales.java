@@ -10,6 +10,7 @@ import cochera.modelo.MetodoPago;
 import cochera.modelo.Modelo;
 import cochera.modelo.Pago;
 import cochera.modelo.Tarifa;
+import cochera.modelo.TipoAlquiler;
 import cochera.modelo.TurnoCaja;
 import cochera.modelo.Venta;
 import cochera.util.Reloj;
@@ -43,34 +44,38 @@ public final class DatosIniciales {
         }
     }
 
-    /** Tarifario: costo por bloque de 12 h y sobrecargo por hora extra de cada tipo de vehículo. */
+    /**
+     * Tarifario: costo por bloque de 12 h, sobrecargo por hora extra y tarifa mensual de cada tipo
+     * de vehículo (el alquiler por mes tiene 10% de descuento sobre la tarifa mensual).
+     */
     private static void cargarTarifario(BaseDatos bd) throws ValidacionException {
         Object[][] filas = {
-            {"Bicicleta", 3.00, 1.00},
-            {"Triciclo", 4.00, 1.00},
-            {"Moto Lineal", 4.00, 1.00},
-            {"Carretilla", 5.00, 1.00},
-            {"Mototaxi", 5.00, 1.00},
-            {"Auto", 6.00, 1.00},
-            {"Furgo Pequeño", 8.00, 1.00},
-            {"Camioneta Cerrada y Abierta", 8.00, 1.50},
-            {"Minivan Pequeña", 9.00, 1.50},
-            {"Furgon Grande", 10.00, 1.50},
-            {"Minivan Grande", 10.00, 1.50},
-            {"Camion 1 Eje", 12.00, 1.50},
-            {"Micro", 12.00, 1.50},
-            {"Maquinaria Pequeña", 12.00, 1.50},
-            {"Omnibus", 13.00, 1.50},
-            {"Mini Bus", 13.00, 1.50},
-            {"Camion 2 Ejes", 15.00, 1.50},
-            {"Maquinaria Grande", 15.00, 1.50},
-            {"Volquete", 15.00, 1.50},
-            {"Omnibus 2 Pisos", 20.00, 1.50},
-            {"Trailer Sin Carreta", 20.00, 1.50},
-            {"Trailer Con Carreta", 30.00, 1.50},
+            {"Bicicleta", 3.00, 1.00, 40.00},
+            {"Triciclo", 4.00, 1.00, 60.00},
+            {"Moto Lineal", 4.00, 1.00, 60.00},
+            {"Carretilla", 5.00, 1.00, 60.00},
+            {"Mototaxi", 5.00, 1.00, 80.00},
+            {"Auto", 6.00, 1.00, 200.00},
+            {"Furgo Pequeño", 8.00, 1.00, 250.00},
+            {"Camioneta Cerrada y Abierta", 8.00, 1.50, 300.00},
+            {"Minivan Pequeña", 9.00, 1.50, 300.00},
+            {"Furgon Grande", 10.00, 1.50, 350.00},
+            {"Minivan Grande", 10.00, 1.50, 350.00},
+            {"Camion 1 Eje", 12.00, 1.50, 400.00},
+            {"Micro", 12.00, 1.50, 400.00},
+            {"Maquinaria Pequeña", 12.00, 1.50, 400.00},
+            {"Omnibus", 13.00, 1.50, 450.00},
+            {"Mini Bus", 13.00, 1.50, 450.00},
+            {"Camion 2 Ejes", 15.00, 1.50, 500.00},
+            {"Maquinaria Grande", 15.00, 1.50, 500.00},
+            {"Volquete", 15.00, 1.50, 500.00},
+            {"Omnibus 2 Pisos", 20.00, 1.50, 650.00},
+            {"Trailer Sin Carreta", 20.00, 1.50, 650.00},
+            {"Trailer Con Carreta", 30.00, 1.50, 800.00},
         };
         for (int i = 0; i < filas.length; i++) {
-            bd.insertarTarifa(new Tarifa(i + 1, (String) filas[i][0], (Double) filas[i][1], (Double) filas[i][2]));
+            bd.insertarTarifa(new Tarifa(i + 1, (String) filas[i][0], (Double) filas[i][1], (Double) filas[i][2],
+                    (Double) filas[i][3]));
         }
     }
 
@@ -174,6 +179,13 @@ public final class DatosIniciales {
                         bd.generarCorrelativoTicket(entrada.getYear()), (Cliente) d[3], carlos, (Modelo) d[4]);
                 bd.insertarTicket(t);
             }
+
+            // ── Alquiler mensual: Pedro guarda 2 autos por mes (S/ 200.00 - 10% = S/ 180.00 cada uno) ──
+            LocalDateTime inicioMes = ahora.minusDays(3).withHour(8).withMinute(30).withSecond(0).withNano(0);
+            bd.registrarTicket("AMX111", bd.buscarTarifa(6), inicioMes, pedro, carlos,
+                    modelo(bd, "Toyota", "Corolla"), TipoAlquiler.MENSUAL);
+            bd.registrarTicket("AMX222", bd.buscarTarifa(6), inicioMes.plusMinutes(5), pedro, carlos,
+                    modelo(bd, "Kia", "Picanto"), TipoAlquiler.MENSUAL);
         } catch (ValidacionException e) {
             throw new IllegalStateException(e);
         }

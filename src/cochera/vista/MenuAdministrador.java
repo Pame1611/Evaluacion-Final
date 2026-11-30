@@ -257,13 +257,16 @@ public class MenuAdministrador extends MenuBase {
             for (Tarifa t : tarifas) {
                 consola.info("  " + Texto.izquierda(String.valueOf(t.getId()), 2) + ". " + Texto.columna(t.getTipoVehiculo(), 30)
                         + " Base: " + Texto.izquierda(Dinero.soles(t.getCostoBase()), 9)
-                        + "   Hora extra: " + Dinero.soles(t.getSobrecargoHora()));
+                        + "   Hora extra: " + Texto.izquierda(Dinero.soles(t.getSobrecargoHora()), 9)
+                        + "   Mensual: " + Dinero.soles(t.getTarifaMensual()));
             }
             if (consola.confirmar("Agregar un nuevo tipo de vehiculo?")) {
                 String nombre = consola.leerObligatorio("Nombre del tipo: ");
                 double base = consola.leerDecimal("Tarifa base por 12 h: S/ ");
                 double extra = consola.leerDecimal("Sobrecargo por hora extra: S/ ");
-                ejecutar(() -> consola.exito("Tipo agregado: " + ctx.getVehiculos().agregarTipoVehiculo(nombre, base, extra)));
+                double mensual = consola.leerDecimal("Tarifa mensual: S/ ");
+                ejecutar(() -> consola.exito("Tipo agregado: "
+                        + ctx.getVehiculos().agregarTipoVehiculo(nombre, base, extra, mensual)));
                 continue;
             }
             int id = consola.leerEntero("ID de la tarifa a editar (0 = volver): ", 0, tarifas.get(tarifas.size() - 1).getId());
@@ -273,10 +276,12 @@ public class MenuAdministrador extends MenuBase {
             Tarifa t = ctx.getBaseDatos().buscarTarifa(id);
             Double base = consola.leerDecimalOpcional("Nueva tarifa base (ENTER = " + Dinero.decimal(t.getCostoBase()) + "): S/ ");
             Double extra = consola.leerDecimalOpcional("Nuevo sobrecargo por hora (ENTER = " + Dinero.decimal(t.getSobrecargoHora()) + "): S/ ");
+            Double mensual = consola.leerDecimalOpcional("Nueva tarifa mensual (ENTER = " + Dinero.decimal(t.getTarifaMensual()) + "): S/ ");
             final double nuevaBase = base == null ? t.getCostoBase() : base;
             final double nuevoExtra = extra == null ? t.getSobrecargoHora() : extra;
+            final double nuevoMensual = mensual == null ? t.getTarifaMensual() : mensual;
             ejecutar(() -> {
-                Tarifa actualizada = ctx.getAdmin().actualizarTarifa(id, nuevaBase, nuevoExtra);
+                Tarifa actualizada = ctx.getAdmin().actualizarTarifa(id, nuevaBase, nuevoExtra, nuevoMensual);
                 consola.exito("Tarifa actualizada: " + actualizada);
             });
         }

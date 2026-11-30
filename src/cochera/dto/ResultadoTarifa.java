@@ -1,9 +1,10 @@
 package cochera.dto;
 
+import cochera.modelo.TipoAlquiler;
+
 /**
- * Detalle del monto de un alquiler al momento del cálculo (regla de bloques de 12 h):
- * minutos, bloques, horas extra, subtotal, descuento y total.
- * El total siempre sale de Alquiler.calcularMonto().
+ * Detalle del monto de un alquiler al momento del cálculo: minutos, bloques de 12 h, horas extra,
+ * subtotal, descuento y total. El total siempre sale de Alquiler.calcularMonto().
  */
 public class ResultadoTarifa {
 
@@ -14,13 +15,15 @@ public class ResultadoTarifa {
     private final double montoSobrecargo;
     private final double subtotal;
     private final double descuento;
+    private final TipoAlquiler tipo;
+    private final int meses;
 
     public ResultadoTarifa(long minutos, long bloques, double tarifaTotal, int horasExtra, double montoSobrecargo) {
-        this(minutos, bloques, tarifaTotal, horasExtra, montoSobrecargo, tarifaTotal, 0);
+        this(minutos, bloques, tarifaTotal, horasExtra, montoSobrecargo, tarifaTotal, 0, TipoAlquiler.POR_HORA, 0);
     }
 
     public ResultadoTarifa(long minutos, long bloques, double tarifaTotal, int horasExtra, double montoSobrecargo,
-                           double subtotal, double descuento) {
+                           double subtotal, double descuento, TipoAlquiler tipo, int meses) {
         this.minutos = minutos;
         this.bloques = bloques;
         this.tarifaTotal = tarifaTotal;
@@ -28,6 +31,8 @@ public class ResultadoTarifa {
         this.montoSobrecargo = montoSobrecargo;
         this.subtotal = subtotal;
         this.descuento = descuento;
+        this.tipo = tipo;
+        this.meses = meses;
     }
 
     /** Minutos totales de estadía (redondeado hacia abajo). */
@@ -61,5 +66,18 @@ public class ResultadoTarifa {
 
     public double getDescuento() {
         return descuento;
+    }
+
+    public TipoAlquiler getTipo() {
+        return tipo;
+    }
+
+    public boolean esMensual() {
+        return tipo == TipoAlquiler.MENSUAL;
+    }
+
+    /** Meses cobrados (solo en el alquiler mensual). */
+    public int getMeses() {
+        return meses;
     }
 }

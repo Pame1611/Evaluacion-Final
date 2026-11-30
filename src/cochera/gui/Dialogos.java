@@ -63,11 +63,16 @@ public final class Dialogos {
         sb.append("Ingreso: ").append(FechaUtil.fechaHora(t.getHoraEntrada())).append('\n');
         sb.append("Tiempo: ").append(FechaUtil.formatoMinutos(r.getMinutos())).append('\n');
         sb.append("Cliente: ").append(t.getCliente() == null ? "-" : t.getCliente().toString()).append('\n');
-        sb.append("Tarifa base: ").append(Dinero.soles(t.getTarifa().getCostoBase())).append(" x ")
-                .append(r.getBloques()).append(" bloque(s) de 12 h\n");
-        if (r.getHorasExtra() > 0) {
-            sb.append("Horas extra: ").append(r.getHorasExtra()).append(" = ")
-                    .append(Dinero.soles(r.getMontoSobrecargo())).append('\n');
+        if (r.esMensual()) {
+            sb.append("Alquiler mensual: ").append(r.getMeses()).append(" mes(es) x ")
+                    .append(Dinero.soles(t.getTarifa().getTarifaMensual())).append('\n');
+        } else {
+            sb.append("Tarifa base: ").append(Dinero.soles(t.getTarifa().getCostoBase())).append(" x ")
+                    .append(r.getBloques()).append(" bloque(s) de 12 h\n");
+            if (r.getHorasExtra() > 0) {
+                sb.append("Horas extra: ").append(r.getHorasExtra()).append(" = ")
+                        .append(Dinero.soles(r.getMontoSobrecargo())).append('\n');
+            }
         }
         if (r.getDescuento() > 0) {
             sb.append("Subtotal: ").append(Dinero.soles(r.getSubtotal())).append('\n');
