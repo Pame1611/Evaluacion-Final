@@ -1,13 +1,5 @@
 # Sistema de Gestión – Cochera Los Ángeles
 
-Sistema de escritorio en **Java (Swing + NetBeans)** para controlar las entradas y salidas de vehículos, calcular el cobro, registrar clientes y ventas, manejar alquileres por mes y cuadrar la caja por turnos de la **Cochera Los Ángeles** (Av. José Gabriel Condorcanqui 1413, La Esperanza, Trujillo – Perú).
-
-> **Versión actual: v2.0.** Incluye los requerimientos RP-01 (cliente y venta), RP-02 (marca y modelo) y RP-03 (alquiler mensual con 10% de descuento), el inicio de sesión con DNI, la clase `Alquiler` con `calcularMonto()` y el registro de tipos de vehículo nuevos.
-
-**Documentación:** [Manual de usuario](docs/manual_usuario.md) · [Pruebas manuales](docs/pruebas_manuales.md) · [Documento técnico](docs/README.md)
-
----
-
 ## Introducción y alcance
 
 La gestión diaria de un estacionamiento implica registrar continuamente entradas y salidas de vehículos, calcular montos según el tiempo de permanencia y la categoría vehicular, emitir comprobantes y cuadrar el dinero recaudado al final de cada turno. 
@@ -70,99 +62,109 @@ java -version
 javac -version
 ```
 
-## 2. Cómo ejecutar
-
-### 2.1 Desde NetBeans (recomendado)
-
-1. `File > Open Project…` y elige la carpeta del repositorio (NetBeans la reconoce como proyecto por la carpeta `nbproject`).
-2. Clic derecho en el proyecto → `Clean and Build`.
-3. `Run` (F6). La clase principal es `cochera.Ejec_Cochera` (versión con ventanas).
-4. Inicia sesión con uno de los [usuarios de prueba](#4-usuarios-y-datos-de-prueba).
-
-Los formularios (`*.form`) se editan en la vista **Design** de NetBeans; el código dentro de `initComponents()` lo genera NetBeans y no se modifica a mano.
-
-### 2.2 Sin NetBeans (Windows)
-
-Doble clic en `ejecutar.bat`: compila todo en la carpeta `bin` y abre la versión con ventanas. También se puede hacer a mano:
-
-```
-javac -encoding UTF-8 -d bin src\cochera\*.java src\cochera\datos\*.java src\cochera\dto\*.java src\cochera\excepcion\*.java src\cochera\gui\*.java src\cochera\impresion\*.java src\cochera\modelo\*.java src\cochera\prueba\*.java src\cochera\servicio\*.java src\cochera\util\*.java src\cochera\vista\*.java
-java -cp bin cochera.Ejec_Cochera
-```
-
-Versión por consola (mismas reglas de negocio): `java -cp bin cochera.Ejec_CocheraConsola`
-
-### 2.3 Pruebas automáticas
-
-Después de compilar, cada prueba imprime `[PASA]` o `[FALLA]` y un resumen:
-
-```
-java -cp bin cochera.prueba.PruebaCalculoTarifa      (bloques de 12 h: 11h59, 12h00, 12h31, 25h...)
-java -cp bin cochera.prueba.PruebaFlujoOperativo     (login con DNI, turnos, entrada, salida, ventas, admin)
-java -cp bin cochera.prueba.PruebaMarcaModelo        (combos de marca/modelo, tipos de vehículo)
-java -cp bin cochera.prueba.PruebaAlquilerMensual    (10% de descuento por vehículo)
-```
-
-Resultado en la versión v2.0: **111 pruebas pasan, 0 fallan**. Los casos de prueba manuales están en [docs/pruebas_manuales.md](docs/pruebas_manuales.md).
-
-## 3. Base de datos
-
-### 3.1 Cómo funciona en esta versión
-
-La aplicación guarda los datos **en memoria** (`src/cochera/datos/BaseDatos.java`): cada lista es una tabla y antes de insertar o eliminar se validan las llaves primarias y foráneas igual que en la base real (por ejemplo, no se elimina un cliente con ventas). Al abrir el programa se cargan los datos de prueba de `DatosIniciales.java`. **Al cerrar el programa los datos se pierden.**
-
-La base de datos en **SQL Server** es la que diseñó el equipo (tablas `USUARIO`, `TURNO_CAJA`, `TARIFA`, `TICKET`, `PAGO`...). La conexión de la aplicación con esa base se sube en un **Pull Request aparte**; para que el código encaje, la base necesita las columnas y tablas de la v2.0 que se ven en el diagrama de la sección 3.4 (DNI del usuario, cliente, venta, marca, modelo, tarifa mensual y datos del alquiler mensual).
-
-### 3.2 Cómo crear la base
-
-1. Abre **SQL Server Management Studio (SSMS)** y conéctate a tu servidor (por ejemplo `localhost` o `localhost\SQLEXPRESS`).
-2. `File > Open > File…` → abre el script de la base del equipo → `Execute` (F5).
-3. Comprueba que se creó la base con `SELECT name FROM sys.databases;`
-
-### 3.3 Driver JDBC (para conectar Java con SQL Server)
-
-1. Descarga el **Microsoft JDBC Driver for SQL Server** desde la página oficial de Microsoft (archivo `mssql-jdbc-12.x.x.jre11.jar`; usa el `jre8` si trabajas con Java 8).
-2. En NetBeans: clic derecho en el proyecto → `Properties` → `Libraries` → `Classpath` → `Add JAR/Folder…` → elige el `.jar`.
-3. En *SQL Server Configuration Manager* habilita **TCP/IP** (puerto 1433) y reinicia el servicio; si vas a usar usuario y contraseña, activa la autenticación mixta.
-4. Cadena de conexión de ejemplo:
-
-```
-jdbc:sqlserver://localhost:1433;databaseName=CocheraLosAngeles;encrypt=true;trustServerCertificate=true;integratedSecurity=true
-```
-
-> La conexión JDBC de la aplicación a SQL Server todavía no está en este repositorio: la versión v2.0 trabaja con la base en memoria descrita arriba. Cuando se suba, usará este driver y esta cadena de conexión.
-
-### 3.4 Diagrama entidad–relación
+## 2 Diagrama UML
 
 ```mermaid
 erDiagram
-    EMPLEADO ||--o{ TURNO_CAJA : "abre y cierra"
-    EMPLEADO ||--o{ ALQUILER : "registra"
-    CLIENTE ||--o{ ALQUILER : "alquila"
-    CLIENTE ||--o{ VENTA : "compra"
-    MARCA ||--o{ MODELO : "tiene"
-    TARIFA ||--o{ MODELO : "clasifica"
-    TARIFA ||--o{ ALQUILER : "define la tarifa de"
-    MODELO ||--o{ ALQUILER : "identifica"
-    ALQUILER ||--o| PAGO : "se paga con"
-    TURNO_CAJA ||--o{ PAGO : "agrupa"
-    METODO_PAGO ||--o{ PAGO : "se usa en"
-    ALQUILER ||--o| VENTA : "genera"
-    PAGO ||--|| VENTA : "respalda"
+    USUARIO {
+        string id PK
+        string dni UK
+        string password_hash
+        string nombre_completo
+        string rol "ADMIN | EMPLEADO"
+        datetime creado_en
+    }
 
-    EMPLEADO { char dni PK  string nombre_completo  string password_hash  string rol }
-    CLIENTE { char dni PK  string nombre_completo  string telefono }
-    MARCA { int id PK  string nombre UK }
-    MODELO { int id PK  int marca_id FK  string nombre  int tipo_vehiculo_id FK }
-    TARIFA { int id PK  string tipo_vehiculo UK  decimal costo_base_12h  decimal sobrecargo_hora  decimal tarifa_mensual }
-    ALQUILER { int id PK  string codigo_barras UK  string placa  char cliente_dni FK  char empleado_dni FK  int modelo_id FK  string tipo_alquiler  datetime fecha_entrada  datetime fecha_salida  date fecha_inicio  date fecha_fin  decimal descuento  string estado }
-    TURNO_CAJA { int id PK  char empleado_dni FK  datetime fecha_apertura  datetime fecha_cierre  string estado  decimal diferencia }
-    PAGO { int id PK  int alquiler_id FK  int turno_id FK  int metodo_pago_id FK  decimal monto_total }
-    VENTA { int id PK  char cliente_dni FK  int alquiler_id FK  int pago_id FK  decimal subtotal  decimal descuento  decimal total }
-    METODO_PAGO { int id PK  string nombre UK }
-```
+    CLIENTE {
+        string dni PK
+        string nombre_completo
+        string telefono
+        datetime creado_en
+    }
 
-## 4. Usuarios y datos de prueba
+    MARCA {
+        int id PK
+        string nombre
+    }
+
+    TARIFA {
+        int id PK
+        string tipo_vehiculo
+        double costo_base
+        double sobrecargo_hora
+        double tarifa_mensual
+    }
+
+    MODELO {
+        int id PK
+        string nombre
+        int marca_id FK
+        int tarifa_id FK
+    }
+
+    TURNO_CAJA {
+        string id PK
+        string empleado_id FK
+        datetime fecha_apertura
+        datetime fecha_cierre
+        string estado "ABIERTO | CERRADO"
+        double efectivo_declarado
+        double diferencia_caja
+    }
+
+    ALQUILER {
+        string id PK
+        string placa
+        string codigo_barras UK
+        datetime hora_entrada
+        datetime hora_salida
+        string estado "EN_CURSO | PAGADO | ANULADO"
+        string tipo_alquiler "POR_HORA | MENSUAL"
+        int tarifa_id FK
+        string cliente_dni FK
+        string empleado_id FK
+        int modelo_id FK
+    }
+
+    ALQUILER_MENSUAL {
+        string alquiler_id PK, FK
+        datetime fecha_fin
+        double descuento
+        int dias_por_mes
+    }
+
+    PAGO {
+        string id PK
+        string alquiler_id FK
+        string turno_id FK
+        double monto_total
+        datetime creado_en
+        string metodo_pago "EFECTIVO | YAPE | PLIN"
+    }
+
+    VENTA {
+        string id PK
+        string cliente_dni FK
+        string alquiler_id FK
+        string pago_id FK
+    }
+
+    USUARIO ||--o{ ALQUILER : "registra"
+    USUARIO ||--o{ TURNO_CAJA : "opera"
+    CLIENTE ||--o{ ALQUILER : "pertenece a"
+    CLIENTE ||--o{ VENTA : "emite"
+    MARCA ||--o{ MODELO : "pertenece a"
+    TARIFA |o--o{ MODELO : "clasifica"
+    TARIFA ||--o{ ALQUILER : "aplica"
+    MODELO ||--o{ ALQUILER : "asocia"
+    ALQUILER ||--o| ALQUILER_MENSUAL : "extiende"
+    ALQUILER ||--o| PAGO : "cobra"
+    ALQUILER ||--o| VENTA : "consolida"
+    TURNO_CAJA ||--o{ PAGO : "se registra en"
+    PAGO ||--o| VENTA : "incluye"
+```  
+
+## 3. Usuarios y datos de prueba
 
 | Perfil | DNI | Contraseña | Nombre |
 | :--- | :--- | :--- | :--- |
@@ -170,9 +172,7 @@ erDiagram
 | Cajero (vendedor) | `22222222` | `cajero123` | Carlos Ramírez |
 | Cajero (vendedor) | `33333333` | `cajero123` | Maria Torres |
 
-Clientes de demostración: `45678912` Juan Pérez Rojas, `47851236` Rosa Díaz Vega, `41236987` Luis Gómez Paredes, `48521473` Ana Castillo León y `46587912` Pedro Salazar Ruiz (tiene 2 autos por mes). Al iniciar hay 4 vehículos por hora dentro (con alertas OK, POR VENCER y +12H), 2 alquileres mensuales y un turno cerrado de ayer con 4 ventas. Desde **Herramientas de demostración** se puede adelantar el reloj para ver los cobros sin esperar.
-
-## 5. Reglas de negocio
+## 4. Reglas de negocio
 
 * **Cobro por hora (bloques de 12 h)** – `Alquiler.calcularMonto()`:
   1. Menos de 12 horas: paga la **tarifa base** de su tipo de vehículo.
@@ -187,7 +187,7 @@ Clientes de demostración: `45678912` Juan Pérez Rojas, `47851236` Rosa Díaz V
 * **Alertas** – Por hora: OK (< 10 h), POR VENCER (10 h a < 12 h), +12H. Por mes: MENSUAL, POR VENCER (MES) en los últimos 3 días y +MES VENCIDO.
 * **Seguridad** – Contraseñas con hash SHA-256; solo el administrador crea cuentas y ve Mantenimiento (tarifario, usuarios, clientes, marcas y modelos).
 
-## 6. Estructura del proyecto
+## 5. Estructura del proyecto
 
 ```
 src/cochera/
@@ -205,14 +205,8 @@ src/cochera/
 docs/            Manual de usuario, pruebas manuales, documento técnico, capturas y diagramas
 ```
 
-## 7. Flujo de trabajo en Git
 
-* `principal`: versiones estables, marcadas con las etiquetas **v1.0** (sistema base con cobro por bloques de 12 h) y **v2.0** (esta versión).
-* `develop`: rama de integración; todo entra por Pull Request.
-* `feature/*`: una rama por requerimiento. En la v2.0: `feature/cliente-venta` (PR #7, RP-01), `feature/marca-modelo` (PR #8, RP-02) y `feature/alquiler-mensual` (PR #9, RP-03).
-* Commits con *Conventional Commits*: `feat(modelo): …`, `feat(gui): …`, `test: …`, `docs: …`.
-
-## 8. Equipo de desarrollo (Grupo 3)
+## 6. Equipo de desarrollo (Grupo 3)
 
 Estudiantes de Ingeniería de Sistemas Computacionales – Universidad Privada del Norte (UPN), Trujillo – Perú. Curso: Técnicas de Programación Orientada a Objetos.
 
