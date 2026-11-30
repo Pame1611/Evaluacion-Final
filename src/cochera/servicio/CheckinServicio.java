@@ -98,6 +98,6 @@ public class CheckinServicio {
 
         Cliente cliente = clientes.obtenerORegistrar(dniCliente, nombreCliente);
         return bd.registrarTicket(placaNorm, tarifa, reloj.ahora(), cliente, turno.getEmpleado(), modelo,
-                tipo == null ? TipoAlquiler.POR_HORA : tipo);
+                tipo == null ? TipoAlquiler.POR_HORA : tipo, turno);
     }
 }

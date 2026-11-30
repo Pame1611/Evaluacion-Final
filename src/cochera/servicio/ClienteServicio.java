@@ -84,7 +84,17 @@ public class ClienteServicio {
         if (Texto.vacio(nombre)) {
             throw new ValidacionException("Ingresa el nombre del cliente.");
         }
+        String antesNombre = c.getNombreCompleto();
+        String antesTelefono = c.getTelefono();
         c.actualizar(nombre, telefono);
+        if (bd.getSql() != null) {
+            try {
+                bd.getSql().actualizarCliente(c);
+            } catch (ValidacionException e) {
+                c.actualizar(antesNombre, antesTelefono);   // la base no lo aceptÃ³: se deshace
+                throw e;
+            }
+        }
         return c;
     }
 

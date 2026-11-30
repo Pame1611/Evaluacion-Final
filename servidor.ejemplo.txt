@@ -1,0 +1,3 @@
+# Copia este archivo como servidor.txt y pon el servidor que aparece en SSMS.
+# Ejemplos: localhost\SQLEXPRESS01   o   localhost,1433
+localhost\SQLEXPRESS01

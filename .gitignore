@@ -8,3 +8,6 @@
 
 # Reportes generados en pruebas
 /reportes/*.csv
+
+# Servidor de SQL Server de cada integrante (copiar servidor.ejemplo.txt)
+/servidor.txt

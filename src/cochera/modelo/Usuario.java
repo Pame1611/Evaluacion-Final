@@ -30,6 +30,19 @@ public abstract class Usuario {
         this.creadoEn = creadoEn;
     }
 
+    /**
+     * Usuario leído de SQL Server: la clave ya viene cifrada (password_hash, SHA-256),
+     * así que no se vuelve a cifrar. El parámetro {@code yaCifrada} solo distingue este constructor.
+     */
+    protected Usuario(String dni, String passwordHash, String nombreCompleto, LocalDateTime creadoEn,
+                      boolean yaCifrada) {
+        this.id = UUID.randomUUID().toString();
+        this.dni = dni.trim();
+        this.passwordHash = passwordHash.trim().toLowerCase();
+        this.nombreCompleto = nombreCompleto == null ? "" : nombreCompleto.trim();
+        this.creadoEn = creadoEn;
+    }
+
     /** Rol del usuario: cada subclase define el suyo (polimorfismo). */
     public abstract Rol getRol();
 
@@ -59,6 +72,11 @@ public abstract class Usuario {
 
     public LocalDateTime getCreadoEn() {
         return creadoEn;
+    }
+
+    /** Clave cifrada (SHA-256), para guardarla en la columna password_hash. Nunca la clave real. */
+    public String getPasswordHash() {
+        return passwordHash;
     }
 
     @Override
