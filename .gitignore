@@ -11,3 +11,6 @@
 
 # Servidor de SQL Server de cada integrante (copiar servidor.ejemplo.txt)
 /servidor.txt
+
+# Bitácora local de los backups programados
+/sql/backup_bitacora.log
