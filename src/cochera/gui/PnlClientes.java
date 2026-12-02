@@ -2,7 +2,10 @@ package cochera.gui;
 
 import cochera.excepcion.CocheraException;
 import cochera.modelo.Cliente;
+import cochera.modelo.Distrito;
 import cochera.modelo.Venta;
+import cochera.util.Documento;
+import javax.swing.DefaultComboBoxModel;
 import cochera.servicio.VentaServicio;
 import cochera.util.Dinero;
 import cochera.util.FechaUtil;
@@ -26,16 +29,18 @@ public class PnlClientes extends javax.swing.JPanel implements Refrescable {
         initComponents();
         final cochera.datos.BaseDatos bd = gui.getApp().getBaseDatos();
         modeloClientes = new ModeloTabla<Cliente>()
-                .columna("DNI", Cliente::getDni)
+                .columna("Documento", c -> c.getTipoDocumento() + " " + c.getDni())
                 .columna("Nombre", Cliente::getNombreCompleto)
-                .columna("Teléfono", Cliente::getTelefono)
+                .columna("Teléfonos", Cliente::getTelefonosTexto)
+                .columna("Dirección", Cliente::getDireccionCompleta)
                 .columna("Ventas", c -> bd.ventasDeCliente(c.getDni()).size())
                 .columna("Total comprado", c -> Dinero.soles(VentaServicio.total(bd.ventasDeCliente(c.getDni()))))
                 .columna("Registrado", c -> FechaUtil.fechaHora(c.getCreadoEn()));
         tblClientes.setModel(modeloClientes);
         Estilo.tabla(tblClientes);
-        Estilo.anchos(tblClientes, 90, 220, 110, 70, 120, 130);
-        Estilo.derecha(tblClientes, 3, 4);
+        Estilo.anchos(tblClientes, 110, 200, 160, 230, 60, 110, 125);
+        Estilo.derecha(tblClientes, 4, 5);
+        reconstruirFormulario();
 
         modeloVentas = new ModeloTabla<Venta>()
                 .columna("Fecha", v -> FechaUtil.fechaHora(v.getFecha()))
@@ -85,10 +90,16 @@ public class PnlClientes extends javax.swing.JPanel implements Refrescable {
             return;
         }
         lblModo.setText("Editando a " + c.getNombreCompleto());
+        cboTipoDoc.setSelectedItem(c.getTipoDocumento());
+        cboTipoDoc.setEnabled(false);
         txtDni.setText(c.getDni());
         txtDni.setEditable(false);
-        txtNombre.setText(c.getNombreCompleto());
-        txtTelefono.setText(c.getTelefono());
+        txtNombre.setText(c.sinNombre() ? "" : c.getNombres());
+        txtApPaterno.setText(c.sinNombre() ? "" : c.getApellidoPaterno());
+        txtApMaterno.setText(c.getApellidoMaterno());
+        txtTelefono.setText(c.getTelefonosTexto());
+        txtDireccion.setText(c.getDireccion());
+        cboDistrito.setSelectedItem(c.getDistrito() == null ? SIN_DISTRITO : c.getDistrito());
         btnEliminar.setEnabled(true);
         mostrarVentas(c);
     }
@@ -113,13 +124,92 @@ public class PnlClientes extends javax.swing.JPanel implements Refrescable {
     private void limpiarFormulario() {
         tblClientes.clearSelection();
         lblModo.setText("Nuevo cliente");
+        cboTipoDoc.setEnabled(true);
+        cboTipoDoc.setSelectedItem(Documento.DNI);
         txtDni.setText("");
         txtDni.setEditable(true);
         txtNombre.setText("");
+        txtApPaterno.setText("");
+        txtApMaterno.setText("");
         txtTelefono.setText("");
+        txtDireccion.setText("");
+        cboDistrito.setSelectedItem(SIN_DISTRITO);
         btnEliminar.setEnabled(false);
         mostrarVentas(null);
         txtDni.requestFocusInWindow();
+    }
+
+    // ── Campos de la base normalizada (se agregan por código para no tocar el .form) ──
+    private static final String SIN_DISTRITO = "(sin dirección)";
+    private final javax.swing.JComboBox<String> cboTipoDoc = new javax.swing.JComboBox<>(Documento.TIPOS);
+    private final javax.swing.JTextField txtApPaterno = new javax.swing.JTextField();
+    private final javax.swing.JTextField txtApMaterno = new javax.swing.JTextField();
+    private final javax.swing.JTextField txtDireccion = new javax.swing.JTextField();
+    private final javax.swing.JComboBox<Object> cboDistrito = new javax.swing.JComboBox<>();
+
+    /**
+     * Rearma el formulario de la derecha con los campos normalizados: tipo y número de documento,
+     * nombres y apellidos por separado (1FN), varios teléfonos (1:N) y dirección con distrito (ubigeo).
+     */
+    private void reconstruirFormulario() {
+        java.awt.Font normal = new java.awt.Font("Segoe UI", 0, 15);
+        for (javax.swing.JComponent c : new javax.swing.JComponent[] {cboTipoDoc, txtApPaterno, txtApMaterno,
+                txtDireccion, cboDistrito}) {
+            c.setFont(normal);
+        }
+        DefaultComboBoxModel<Object> distritos = new DefaultComboBoxModel<>();
+        distritos.addElement(SIN_DISTRITO);
+        for (Distrito d : gui.getApp().getClientes().listarDistritos()) {
+            distritos.addElement(d);
+        }
+        cboDistrito.setModel(distritos);
+
+        javax.swing.JPanel pnlDoc = new javax.swing.JPanel(new java.awt.BorderLayout(6, 0));
+        pnlDoc.setOpaque(false);
+        pnlDoc.add(cboTipoDoc, java.awt.BorderLayout.WEST);
+        pnlDoc.add(txtDni, java.awt.BorderLayout.CENTER);
+
+        lblDni.setText("Documento (DNI 8 dígitos, CE o pasaporte)");
+        lblNombre.setText("Nombres");
+        lblTelefono.setText("Teléfonos (separa con coma; el 1.º es el principal)");
+        lblNota.setText("<html><body style=\"width:250px\">El documento es la llave del cliente y no se puede "
+                + "cambiar. No se puede eliminar un cliente con alquileres o vehículos (llave foránea). "
+                + "Los clientes también se registran al hacer una entrada con un documento nuevo.</body></html>");
+
+        pnlEdicion.removeAll();
+        pnlEdicion.setPreferredSize(new java.awt.Dimension(360, 100));
+        Object[][] filas = {
+            {lblTitulo, 0}, {lblModo, 6},
+            {lblDni, 12}, {pnlDoc, 4},
+            {lblNombre, 10}, {txtNombre, 4},
+            {etiqueta("Apellido paterno"), 8}, {txtApPaterno, 4},
+            {etiqueta("Apellido materno (opcional)"), 8}, {txtApMaterno, 4},
+            {lblTelefono, 10}, {txtTelefono, 4},
+            {etiqueta("Dirección (opcional)"), 10}, {txtDireccion, 4},
+            {etiqueta("Distrito"), 8}, {cboDistrito, 4},
+            {btnGuardar, 16}, {btnNuevo, 8}, {btnEliminar, 8}, {lblNota, 14},
+        };
+        int y = 0;
+        for (Object[] f : filas) {
+            java.awt.GridBagConstraints g = new java.awt.GridBagConstraints();
+            g.gridx = 0;
+            g.gridy = y++;
+            g.fill = java.awt.GridBagConstraints.HORIZONTAL;
+            g.weightx = 1.0;
+            g.insets = new java.awt.Insets((Integer) f[1], 0, 0, 0);
+            pnlEdicion.add((java.awt.Component) f[0], g);
+        }
+        java.awt.GridBagConstraints g = new java.awt.GridBagConstraints();
+        g.gridx = 0;
+        g.gridy = y;
+        g.weighty = 1.0;
+        pnlEdicion.add(lblRelleno, g);
+    }
+
+    private static javax.swing.JLabel etiqueta(String texto) {
+        javax.swing.JLabel l = new javax.swing.JLabel(texto);
+        l.setFont(new java.awt.Font("Segoe UI", 0, 13));
+        return l;
     }
 
     /**
@@ -383,13 +473,21 @@ public class PnlClientes extends javax.swing.JPanel implements Refrescable {
 
     private void btnGuardarActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnGuardarActionPerformed
         final boolean nuevo = txtDni.isEditable();
+        final String tipoDoc = (String) cboTipoDoc.getSelectedItem();
         final String dni = txtDni.getText();
-        final String nombre = txtNombre.getText();
-        final String telefono = txtTelefono.getText();
+        final String nombres = txtNombre.getText();
+        final String paterno = txtApPaterno.getText();
+        final String materno = txtApMaterno.getText();
+        final String telefonos = txtTelefono.getText();
+        final String direccion = txtDireccion.getText();
+        final Distrito distrito = cboDistrito.getSelectedItem() instanceof Distrito
+                ? (Distrito) cboDistrito.getSelectedItem() : null;
         if (gui.ejecutar(this, () -> {
             Cliente c = nuevo
-                    ? gui.getApp().getClientes().registrar(dni, nombre, telefono)
-                    : gui.getApp().getClientes().actualizar(dni, nombre, telefono);
+                    ? gui.getApp().getClientes().registrar(tipoDoc, dni, nombres, paterno, materno, telefonos,
+                            direccion, distrito)
+                    : gui.getApp().getClientes().actualizar(dni, nombres, paterno, materno, telefonos, direccion,
+                            distrito);
             Dialogos.info(this, (nuevo ? "Cliente registrado: " : "Cliente actualizado: ") + c);
         })) {
             limpiarFormulario();

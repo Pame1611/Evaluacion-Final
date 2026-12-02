@@ -4,13 +4,14 @@ import cochera.excepcion.CocheraException;
 import cochera.impresion.TicketEntrada;
 import cochera.modelo.Alquiler;
 import cochera.modelo.Cliente;
+import cochera.modelo.Espacio;
 import cochera.modelo.Marca;
 import cochera.modelo.Modelo;
 import cochera.modelo.Tarifa;
 import cochera.modelo.TipoAlquiler;
 import cochera.servicio.VehiculoServicio;
 import cochera.util.Dinero;
-import cochera.util.Dni;
+import cochera.util.Documento;
 import cochera.util.FechaUtil;
 import java.awt.Component;
 import javax.swing.DefaultComboBoxModel;
@@ -50,13 +51,138 @@ public class PnlCheckin extends javax.swing.JPanel implements Refrescable {
             }
         });
         cboModalidad.setModel(new DefaultComboBoxModel<>(TipoAlquiler.values()));
-        cboModalidad.addActionListener(e -> mostrarTarifa());
-        cboTipo.addActionListener(e -> mostrarTarifa());
+        agregarCamposNormalizados();
+        cboModalidad.addActionListener(e -> {
+            spnMeses.setEnabled(cboModalidad.getSelectedItem() == TipoAlquiler.MENSUAL);
+            mostrarTarifa();
+        });
+        cboTipo.addActionListener(e -> alCambiarTipo());
         cboMarca.addActionListener(e -> cargarModelos());
         cboModelo.addActionListener(e -> aplicarTipoDelModelo());
+        cboTipoDoc.addActionListener(e -> mostrarCliente());
+        spnMeses.addChangeListener(e -> mostrarTarifa());
         UtilForm.alCambiar(txtDni, this::mostrarCliente);
         cargarCatalogos();
         mostrarCliente();
+    }
+
+    // ── Campos de la base normalizada (se agregan por código para no tocar el .form) ──
+    private final javax.swing.JComboBox<String> cboTipoDoc = new javax.swing.JComboBox<>(Documento.TIPOS);
+    private final javax.swing.JTextField txtApPaterno = new javax.swing.JTextField();
+    private final javax.swing.JTextField txtApMaterno = new javax.swing.JTextField();
+    private final javax.swing.JComboBox<Object> cboEspacio = new javax.swing.JComboBox<>();
+    private final javax.swing.JSpinner spnMeses = new javax.swing.JSpinner(new javax.swing.SpinnerNumberModel(1, 1, 12, 1));
+    private static final String ESPACIO_AUTOMATICO = "Asignar automáticamente (primer espacio libre)";
+    private boolean cambiandoTipo;
+
+    /**
+     * Tipo de documento junto al número; nombres y apellidos por separado (1FN); meses del alquiler
+     * mensual; y el ESPACIO donde se estaciona (solo se ofrecen los libres del tipo del vehículo).
+     */
+    private void agregarCamposNormalizados() {
+        java.awt.GridBagLayout gbl = (java.awt.GridBagLayout) pnlFormulario.getLayout();
+        java.awt.Font normal = new java.awt.Font("Segoe UI", 0, 15);
+
+        // Documento: [DNI ▼] [número]
+        java.awt.GridBagConstraints cDni = gbl.getConstraints(txtDni);
+        pnlFormulario.remove(txtDni);
+        javax.swing.JPanel pnlDoc = new javax.swing.JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 0, 0));
+        pnlDoc.setOpaque(false);
+        cboTipoDoc.setFont(normal);
+        cboTipoDoc.setToolTipText("DNI, carné de extranjería (CE) o pasaporte (PAS)");
+        pnlDoc.add(cboTipoDoc);
+        pnlDoc.add(javax.swing.Box.createHorizontalStrut(8));
+        txtDni.setColumns(11);
+        pnlDoc.add(txtDni);
+        pnlFormulario.add(pnlDoc, cDni);
+        lblDni.setText("Documento del cliente");
+
+        // Nombres | Apellido paterno | Apellido materno
+        java.awt.GridBagConstraints cNom = gbl.getConstraints(txtNombre);
+        pnlFormulario.remove(txtNombre);
+        javax.swing.JPanel pnlNombres = new javax.swing.JPanel(new java.awt.GridLayout(1, 3, 6, 0));
+        pnlNombres.setOpaque(false);
+        for (javax.swing.JTextField t : new javax.swing.JTextField[] {txtNombre, txtApPaterno, txtApMaterno}) {
+            t.setFont(normal);
+            t.setColumns(7);
+            pnlNombres.add(t);
+        }
+        txtNombre.setToolTipText("Nombres");
+        txtApPaterno.setToolTipText("Apellido paterno");
+        txtApMaterno.setToolTipText("Apellido materno (opcional)");
+        pnlFormulario.add(pnlNombres, cNom);
+        lblNombre.setText("Nombres · Ap. paterno · Ap. materno (solo si es nuevo)");
+
+        // Meses contratados (solo alquiler mensual), debajo de la modalidad
+        javax.swing.JPanel pnlMeses = new javax.swing.JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 0, 0));
+        pnlMeses.setOpaque(false);
+        javax.swing.JLabel lblMeses = new javax.swing.JLabel("Meses contratados (por mes):  ");
+        lblMeses.setFont(new java.awt.Font("Segoe UI", 1, 13));
+        spnMeses.setFont(normal);
+        spnMeses.setEnabled(false);
+        pnlMeses.add(lblMeses);
+        pnlMeses.add(spnMeses);
+        java.awt.GridBagConstraints cMes = new java.awt.GridBagConstraints();
+        cMes.gridx = 0;
+        cMes.gridy = 10;
+        cMes.anchor = java.awt.GridBagConstraints.WEST;
+        cMes.insets = new java.awt.Insets(8, 0, 0, 0);
+        pnlFormulario.add(pnlMeses, cMes);
+
+        // Espacio: se mueven el precio y el botón dos filas más abajo
+        for (java.awt.Component c : new java.awt.Component[] {lblTarifaInfo, btnRegistrar}) {
+            java.awt.GridBagConstraints g = gbl.getConstraints(c);
+            g.gridy += 2;
+            gbl.setConstraints(c, g);
+        }
+        javax.swing.JLabel lblEspacio = new javax.swing.JLabel("Espacio (ubicación en la cochera)");
+        lblEspacio.setFont(new java.awt.Font("Segoe UI", 1, 13));
+        java.awt.GridBagConstraints cLbl = new java.awt.GridBagConstraints();
+        cLbl.gridx = 1;
+        cLbl.gridy = 11;
+        cLbl.anchor = java.awt.GridBagConstraints.WEST;
+        cLbl.insets = new java.awt.Insets(12, 24, 0, 0);
+        pnlFormulario.add(lblEspacio, cLbl);
+        cboEspacio.setFont(normal);
+        java.awt.GridBagConstraints cEsp = new java.awt.GridBagConstraints();
+        cEsp.gridx = 1;
+        cEsp.gridy = 12;
+        cEsp.fill = java.awt.GridBagConstraints.HORIZONTAL;
+        cEsp.weightx = 0.5;
+        cEsp.insets = new java.awt.Insets(6, 24, 0, 0);
+        pnlFormulario.add(cboEspacio, cEsp);
+    }
+
+    /** Si la marca es "Desconocido", el tipo elegido decide el modelo "Genérico"; luego se listan sus espacios libres. */
+    private void alCambiarTipo() {
+        Marca marca = (Marca) cboMarca.getSelectedItem();
+        Tarifa tipo = (Tarifa) cboTipo.getSelectedItem();
+        if (!cambiandoTipo && marca != null && marca.esDesconocida() && tipo != null) {
+            Modelo generico = gui.getApp().getVehiculos().modeloGenerico(tipo);
+            if (generico != null && cboModelo.getSelectedItem() != generico) {
+                cboModelo.setSelectedItem(generico);
+            }
+        }
+        cargarEspacios();
+        mostrarTarifa();
+    }
+
+    /** Combo de espacios: "automático" + los espacios libres del tipo elegido. */
+    private void cargarEspacios() {
+        Tarifa tipo = (Tarifa) cboTipo.getSelectedItem();
+        Object antes = cboEspacio.getSelectedItem();
+        DefaultComboBoxModel<Object> m = new DefaultComboBoxModel<>();
+        m.addElement(ESPACIO_AUTOMATICO);
+        if (tipo != null) {
+            for (Espacio e : gui.getApp().getCheckin().espaciosLibres(tipo)) {
+                m.addElement(e);
+            }
+        }
+        cboEspacio.setModel(m);
+        if (antes instanceof Espacio && m.getIndexOf(antes) >= 0) {
+            cboEspacio.setSelectedItem(antes);
+        }
+        cboEspacio.setToolTipText(m.getSize() == 1 ? "No hay espacios libres para este tipo" : (m.getSize() - 1) + " espacio(s) libre(s)");
     }
 
     @Override
@@ -86,19 +212,34 @@ public class PnlCheckin extends javax.swing.JPanel implements Refrescable {
         mostrarTarifa();
     }
 
-    /** RF-ING-02: el combo de modelos muestra solo los de la marca elegida ("Desconocido" primero). */
+    /**
+     * RF-ING-02: el combo de modelos muestra solo los de la marca elegida. Con marca "Desconocido"
+     * aparecen los modelos "Genérico" (uno por tipo) y el tipo se elige en su propio combo.
+     */
     private void cargarModelos() {
         Marca marca = (Marca) cboMarca.getSelectedItem();
         VehiculoServicio vehiculos = gui.getApp().getVehiculos();
         Modelo[] modelos = marca == null ? new Modelo[0] : vehiculos.modelosDe(marca).toArray(new Modelo[0]);
         cboModelo.setModel(new DefaultComboBoxModel<>(modelos));
+        boolean desconocida = marca != null && marca.esDesconocida();
+        cboTipo.setEnabled(desconocida);
+        if (desconocida) {
+            alCambiarTipo();              // el genérico del tipo que ya está elegido
+        } else {
+            aplicarTipoDelModelo();
+        }
     }
 
-    /** Cada modelo tiene su tipo de vehículo: al elegirlo se selecciona su tipo (y su precio). */
+    /** El tipo de vehículo SIEMPRE sale del modelo (placa → modelo → tipo → tarifa). */
     private void aplicarTipoDelModelo() {
         Modelo m = (Modelo) cboModelo.getSelectedItem();
-        if (m != null && m.getTipoVehiculo() != null) {
-            cboTipo.setSelectedItem(m.getTipoVehiculo());
+        if (m != null && m.getTipoVehiculo() != null && cboTipo.getSelectedItem() != m.getTipoVehiculo()) {
+            cambiandoTipo = true;
+            try {
+                cboTipo.setSelectedItem(m.getTipoVehiculo());
+            } finally {
+                cambiandoTipo = false;
+            }
         }
     }
 
@@ -110,39 +251,46 @@ public class PnlCheckin extends javax.swing.JPanel implements Refrescable {
             lblTarifaInfo.setText(" ");
         } else if (mensual) {
             double mes = t.getTarifaMensual();
-            lblTarifaInfo.setText(t.getTipoVehiculo() + ": tarifa mensual " + Dinero.soles(mes) + "  -  10% = "
-                    + Dinero.soles(Dinero.redondear(mes * 0.90)) + " por vehículo");
+            int meses = (Integer) spnMeses.getValue();
+            lblTarifaInfo.setText(t.getTipoVehiculo() + ": " + Dinero.soles(mes) + " x " + meses + " mes(es) - 10% = "
+                    + Dinero.soles(Dinero.redondear(mes * meses * 0.90)) + " (precio pactado: no cambia aunque suba la tarifa)");
         } else {
             lblTarifaInfo.setText(t.getTipoVehiculo() + ": tarifa base " + Dinero.soles(t.getCostoBase())
                     + " por bloque de 12 h  ·  " + Dinero.soles(t.getSobrecargoHora()) + " por hora extra");
         }
         java.time.LocalDateTime hoy = gui.getApp().getReloj().ahora();
+        int dias = 30 * (Integer) spnMeses.getValue();
         lblModalidadInfo.setText(mensual
-                ? "Del " + FechaUtil.fecha(hoy) + " al " + FechaUtil.fecha(hoy.plusDays(30)) + " (30 días)."
+                ? "Del " + FechaUtil.fecha(hoy) + " al " + FechaUtil.fecha(hoy.plusDays(dias)) + " (" + dias + " días)."
                 : "Se cobra al salir: tarifa base cada 12 h y horas extra.");
     }
 
-    /** RF-ING-05: busca al cliente por DNI; si no existe se registrará al guardar la entrada. */
+    /** RF-ING-05: busca al cliente por su documento; si no existe se registrará al guardar la entrada. */
     private void mostrarCliente() {
-        String dni = txtDni.getText().trim();
-        txtNombre.setEnabled(false);
-        if (!Dni.esValido(dni)) {
-            lblCliente.setText(dni.isEmpty() ? "Escribe el DNI (8 dígitos) y presiona Enter." : "El DNI debe tener 8 dígitos.");
+        String tipo = (String) cboTipoDoc.getSelectedItem();
+        String dni = Documento.normalizar(txtDni.getText());
+        habilitarNombres(false);
+        if (!Documento.esValido(tipo, dni)) {
+            lblCliente.setText(dni.isEmpty() ? "Escribe el documento y presiona Enter."
+                    : (Documento.DNI.equals(tipo) ? "El DNI debe tener 8 dígitos." : "Revisa el número del documento."));
             lblCliente.setForeground(Estilo.TEXTO_SUAVE);
-            txtNombre.setText("");
+            limpiarNombres();
             return;
         }
         try {
             Cliente c = gui.getApp().getClientes().buscar(dni);
             if (c != null) {
-                lblCliente.setText("Cliente registrado: " + c.getNombreCompleto());
+                lblCliente.setText("Cliente registrado: " + c.getNombreCompleto()
+                        + (c.getTelefono().isEmpty() ? "" : "  ·  Tel. " + c.getTelefono()));
                 lblCliente.setForeground(Estilo.VERDE);
-                txtNombre.setText(c.getNombreCompleto());
+                txtNombre.setText(c.sinNombre() ? "" : c.getNombres());
+                txtApPaterno.setText(c.sinNombre() ? "" : c.getApellidoPaterno());
+                txtApMaterno.setText(c.getApellidoMaterno());
             } else {
-                lblCliente.setText("Cliente nuevo: se registrará con este DNI.");
+                lblCliente.setText("Cliente nuevo: se registrará con este documento.");
                 lblCliente.setForeground(Estilo.AMBAR);
-                txtNombre.setText("");
-                txtNombre.setEnabled(true);
+                limpiarNombres();
+                habilitarNombres(true);
             }
         } catch (CocheraException e) {
             lblCliente.setText(e.getMessage());
@@ -150,26 +298,54 @@ public class PnlCheckin extends javax.swing.JPanel implements Refrescable {
         }
     }
 
+    private void habilitarNombres(boolean si) {
+        txtNombre.setEnabled(si);
+        txtApPaterno.setEnabled(si);
+        txtApMaterno.setEnabled(si);
+    }
+
+    private void limpiarNombres() {
+        txtNombre.setText("");
+        txtApPaterno.setText("");
+        txtApMaterno.setText("");
+    }
+
     private void registrar() {
         final Tarifa tarifa = (Tarifa) cboTipo.getSelectedItem();
         final Modelo modelo = (Modelo) cboModelo.getSelectedItem();
         final String placa = txtPlaca.getText();
+        final String tipoDoc = (String) cboTipoDoc.getSelectedItem();
         final String dni = txtDni.getText();
-        final String nombre = txtNombre.isEnabled() ? txtNombre.getText() : "";
+        final boolean nuevo = txtNombre.isEnabled();
+        final String nombres = nuevo ? txtNombre.getText() : "";
+        final String paterno = nuevo ? txtApPaterno.getText() : "";
+        final String materno = nuevo ? txtApMaterno.getText() : "";
         final TipoAlquiler modalidad = (TipoAlquiler) cboModalidad.getSelectedItem();
+        final Object esp = cboEspacio.getSelectedItem();
+        final int espacioId = esp instanceof Espacio ? ((Espacio) esp).getId() : 0;
+        final int meses = (Integer) spnMeses.getValue();
+        if (nuevo && (nombres.trim().isEmpty() != paterno.trim().isEmpty())) {
+            Dialogos.error(this, "Para un cliente nuevo escribe sus nombres y su apellido paterno "
+                    + "(o deja ambos vacíos y complétalos luego en Clientes).");
+            return;
+        }
         gui.ejecutar(this, () -> {
-            Alquiler t = gui.getApp().getCheckin().registrarEntrada(dni, nombre, placa,
-                    modelo == null ? 0 : modelo.getId(), tarifa == null ? 0 : tarifa.getId(), modalidad);
+            Alquiler t = gui.getApp().getCheckin().registrarEntrada(tipoDoc, dni, nombres, paterno, materno, placa,
+                    modelo == null || modelo.esGenerico() ? 0 : modelo.getId(), tarifa == null ? 0 : tarifa.getId(),
+                    modalidad, espacioId, meses);
             ultimo = t;
             lblUltimo.setText((t.getTipoAlquiler() == TipoAlquiler.MENSUAL ? "MENSUAL   ·   " : "")
-                    + t.getCodigoBarras() + "   ·   " + t.getPlacaFormateada() + "   ·   "
-                    + t.getDescripcionVehiculo() + " (" + t.getTarifa().getTipoVehiculo() + ")   ·   "
+                    + t.getCodigoBarras() + "   ·   Espacio " + t.getCodigoEspacio() + "   ·   " + t.getPlacaFormateada()
+                    + "   ·   " + t.getDescripcionVehiculo() + " (" + t.getTarifa().getTipoVehiculo() + ")   ·   "
                     + t.getCliente().getNombreCompleto() + "   ·   " + FechaUtil.hora(t.getHoraEntrada()));
             btnReimprimir.setEnabled(true);
             txtPlaca.setText("");
             txtDni.setText("");
+            limpiarNombres();
             cboMarca.setSelectedIndex(0); // vuelve a "Desconocido"
             cboModalidad.setSelectedItem(TipoAlquiler.POR_HORA);
+            spnMeses.setValue(1);
+            cargarEspacios();
             gui.imprimir(this, new TicketEntrada(t));
         });
         txtDni.requestFocusInWindow();

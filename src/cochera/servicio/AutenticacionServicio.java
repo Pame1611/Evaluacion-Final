@@ -40,6 +40,9 @@ public class AutenticacionServicio {
         if (u == null || !u.verificarPassword(password)) {
             throw new AccesoDenegadoException("DNI o contraseña incorrectos.");
         }
+        if (!u.estaActivo()) {
+            throw new AccesoDenegadoException("El usuario está desactivado. Consulta con el administrador.");
+        }
         usuarioActual = u;
         return u;
     }

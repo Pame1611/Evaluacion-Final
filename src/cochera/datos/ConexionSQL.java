@@ -28,9 +28,10 @@ import java.util.List;
 public final class ConexionSQL {
 
     public static final String ARCHIVO = "servidor.txt";
-    public static final String BASE = "CocheraLosAngeles";
+    /** Base normalizada del curso de Base de Datos (scripts sql/01 a 03). */
+    public static final String BASE = System.getProperty("cochera.base", "CocheraLosAngelesBD");   // -Dcochera.base=... solo para pruebas
     private static final String OPCIONES = ";databaseName=" + BASE
-            + ";integratedSecurity=true;encrypt=true;trustServerCertificate=true;loginTimeout=5";
+            + ";encrypt=true;trustServerCertificate=true;loginTimeout=5";
 
     private ConexionSQL() {
     }
@@ -48,10 +49,20 @@ public final class ConexionSQL {
             System.out.println("[Base de datos] " + ARCHIVO + " está vacío. La app trabaja en memoria.");
             return null;
         }
+        String usuario = leerValor(archivo, "usuario");
+        String clave = leerValor(archivo, "clave");
         try {
             Class.forName("com.microsoft.sqlserver.jdbc.SQLServerDriver");
-            Connection con = DriverManager.getConnection(armarUrl(servidor));
-            System.out.println("[Base de datos] Conectado a SQL Server: " + servidor + " / " + BASE + ".");
+            String url = armarUrl(servidor);
+            Connection con;
+            if (usuario != null && !url.toLowerCase().contains("integratedsecurity")) {
+                con = DriverManager.getConnection(url, usuario, clave == null ? "" : clave);   // login SQL (cochera_app)
+            } else {
+                con = DriverManager.getConnection(url.toLowerCase().contains("integratedsecurity")
+                        ? url : url + ";integratedSecurity=true");                               // cuenta de Windows
+            }
+            System.out.println("[Base de datos] Conectado a SQL Server: " + servidor + " / " + BASE
+                    + (usuario != null ? " (usuario " + usuario + ")" : " (Windows)") + ".");
             return con;
         } catch (ClassNotFoundException e) {
             System.out.println("[Base de datos] Falta el driver lib/mssql-jdbc-13.6.3.jre8.jar en las "
@@ -69,8 +80,29 @@ public final class ConexionSQL {
             List<String> lineas = Files.readAllLines(archivo.toPath(), StandardCharsets.UTF_8);
             for (String linea : lineas) {
                 String limpia = linea.replace("\uFEFF", "").trim();   // el Bloc de notas a veces agrega un BOM
-                if (!limpia.isEmpty() && !limpia.startsWith("#")) {
+                String min = limpia.toLowerCase();
+                if (!limpia.isEmpty() && !limpia.startsWith("#") && !min.startsWith("usuario=")
+                        && !min.startsWith("clave=")) {
                     return limpia;
+                }
+            }
+        } catch (IOException e) {
+            System.out.println("[Base de datos] No se pudo leer " + ARCHIVO + ": " + e.getMessage());
+        }
+        return null;
+    }
+
+    /**
+     * Línea opcional "usuario=cochera_app" o "clave=..." de servidor.txt (login SQL en lugar de Windows).
+     * Devuelve null si no está.
+     */
+    static String leerValor(File archivo, String clave) {
+        try {
+            for (String linea : Files.readAllLines(archivo.toPath(), StandardCharsets.UTF_8)) {
+                String limpia = linea.replace("﻿", "").trim();
+                if (limpia.toLowerCase().startsWith(clave + "=")) {
+                    String valor = limpia.substring(clave.length() + 1).trim();
+                    return valor.isEmpty() ? null : valor;
                 }
             }
         } catch (IOException e) {

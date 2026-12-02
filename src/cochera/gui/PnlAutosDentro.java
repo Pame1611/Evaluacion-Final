@@ -35,6 +35,7 @@ public class PnlAutosDentro extends javax.swing.JPanel implements Refrescable {
         final MonitoreoServicio mon = gui.getApp().getMonitoreo();
         modelo = new ModeloTabla<Alquiler>()
                 .columna("Código", Alquiler::getCodigoBarras)
+                .columna("Espacio", Alquiler::getCodigoEspacio)
                 .columna("Placa", Alquiler::getPlacaFormateada)
                 .columna("Tipo de vehículo", t -> t.getTarifa().getTipoVehiculo())
                 .columna("Marca / modelo", Alquiler::getDescripcionVehiculo)
@@ -44,9 +45,9 @@ public class PnlAutosDentro extends javax.swing.JPanel implements Refrescable {
                 .columna("Alerta", t -> mon.nivelAlerta(t).getEtiqueta());
         tblAutos.setModel(modelo);
         Estilo.tabla(tblAutos);
-        Estilo.anchos(tblAutos, 130, 80, 190, 150, 130, 100, 110, 90);
-        Estilo.derecha(tblAutos, 6);
-        Estilo.alerta(tblAutos, 7);
+        Estilo.anchos(tblAutos, 130, 65, 80, 190, 150, 130, 100, 110, 90);
+        Estilo.derecha(tblAutos, 7);
+        Estilo.alerta(tblAutos, 8);
         Estilo.botonSecundario(btnDetalle);
         Estilo.botonPrimario(btnCobrar);
         btnCobrar.setVisible(alCobrar != null);

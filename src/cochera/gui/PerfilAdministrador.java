@@ -23,6 +23,7 @@ public class PerfilAdministrador implements PerfilVentana {
         pestanas.addTab("Tarifario", new PnlTarifario(gui));
         pestanas.addTab("Exportar a Excel", new PnlExportar(gui));
         pestanas.addTab("Autos dentro", new PnlAutosDentro(gui, null));
+        pestanas.addTab("Espacios", new PnlEspacios(gui));
         pestanas.addTab("Usuarios", new PnlUsuarios(gui));
         pestanas.addTab("Clientes", new PnlClientes(gui));
         pestanas.addTab("Marcas y modelos", new PnlMarcasModelos(gui));

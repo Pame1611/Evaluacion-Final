@@ -21,6 +21,7 @@ public abstract class Usuario {
     private final String passwordHash;
     private final String nombreCompleto;
     private final LocalDateTime creadoEn;
+    private boolean activo = true;
 
     protected Usuario(String dni, String password, String nombreCompleto, LocalDateTime creadoEn) {
         this.id = UUID.randomUUID().toString();
@@ -68,6 +69,27 @@ public abstract class Usuario {
 
     public String getNombreCompleto() {
         return nombreCompleto.isEmpty() ? dni : nombreCompleto;
+    }
+
+    /** Nombres, apellido paterno y apellido materno por separado (columnas de la tabla USUARIO, 1FN). */
+    public String[] getNombrePartido() {
+        String[] p = cochera.util.Texto.partirNombre(nombreCompleto);
+        if (p[0].isEmpty()) {
+            p[0] = dni;
+        }
+        if (p[1].isEmpty()) {
+            p[1] = "-";
+        }
+        return p;
+    }
+
+    /** Un usuario inactivo (USUARIO.activo = 0) no puede iniciar sesión. */
+    public boolean estaActivo() {
+        return activo;
+    }
+
+    public void setActivo(boolean activo) {
+        this.activo = activo;
     }
 
     public LocalDateTime getCreadoEn() {

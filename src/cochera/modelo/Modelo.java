@@ -1,12 +1,15 @@
 package cochera.modelo;
 
 /**
- * Modelo de vehículo (tabla modelo). Pertenece a una marca (modelo.marca_id es llave foránea)
- * y tiene su tipo de vehículo (modelo.tipo_vehiculo_id), del que sale la tarifa.
+ * Modelo de vehículo (tabla MODELO). Pertenece a una marca y SIEMPRE tiene su tipo de vehículo
+ * (MODELO.tipo_vehiculo_id), del que sale la tarifa: placa → modelo → tipo → tarifa (3FN).
  *
- * Cada marca tiene un modelo "Desconocido" sin tipo: en ese caso el empleado elige el tipo.
+ * Cuando no se conoce la marca se usa la marca "Desconocido", que tiene un modelo
+ * "Genérico - &lt;tipo&gt;" por cada tipo de vehículo.
  */
 public class Modelo {
+
+    public static final String PREFIJO_GENERICO = "Genérico - ";
 
     private final int id;
     private final String nombre;
@@ -23,6 +26,12 @@ public class Modelo {
         this.tipoVehiculo = tipoVehiculo;
     }
 
+    /** Nombre del modelo genérico de un tipo: "Genérico - Auto". */
+    public static String nombreGenerico(Tarifa tipo) {
+        String n = PREFIJO_GENERICO + tipo.getTipoVehiculo();
+        return n.length() > 60 ? n.substring(0, 60) : n;
+    }
+
     public int getId() {
         return id;
     }
@@ -35,25 +44,28 @@ public class Modelo {
         return marca;
     }
 
-    /** Tipo de vehículo del modelo; null en los modelos "Desconocido". */
+    /** Tipo de vehículo del modelo (obligatorio en la base normalizada). */
     public Tarifa getTipoVehiculo() {
         return tipoVehiculo;
     }
 
-    public boolean esDesconocido() {
-        return Marca.DESCONOCIDO.equalsIgnoreCase(nombre);
+    /** Modelo "Genérico" de la marca "Desconocido". */
+    public boolean esGenerico() {
+        return marca.esDesconocida();
     }
 
-    /** "Toyota Yaris", o "Desconocido" si no se conoce ni la marca ni el modelo. */
+    /** Se mantiene por compatibilidad: ahora significa "modelo genérico". */
+    public boolean esDesconocido() {
+        return esGenerico();
+    }
+
+    /** "Toyota Yaris", o "Desconocido" si no se conoce la marca. */
     public String getDescripcion() {
-        if (marca.esDesconocida()) {
-            return Marca.DESCONOCIDO;
-        }
-        return esDesconocido() ? marca.getNombre() + " (modelo desconocido)" : marca.getNombre() + " " + nombre;
+        return esGenerico() ? Marca.DESCONOCIDO : marca.getNombre() + " " + nombre;
     }
 
     @Override
     public String toString() {
-        return nombre;
+        return esGenerico() && tipoVehiculo != null ? "Genérico (" + tipoVehiculo.getTipoVehiculo() + ")" : nombre;
     }
 }

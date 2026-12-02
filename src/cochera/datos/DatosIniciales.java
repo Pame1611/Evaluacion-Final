@@ -4,7 +4,10 @@ import cochera.excepcion.ValidacionException;
 import cochera.modelo.Administrador;
 import cochera.modelo.Alquiler;
 import cochera.modelo.Cliente;
+import cochera.modelo.Distrito;
 import cochera.modelo.Empleado;
+import cochera.modelo.Espacio;
+import cochera.modelo.Zona;
 import cochera.modelo.Marca;
 import cochera.modelo.MetodoPago;
 import cochera.modelo.Modelo;
@@ -36,6 +39,7 @@ public final class DatosIniciales {
         try {
             cargarTarifario(bd);
             cargarMarcasYModelos(bd);
+            cargarUbigeoYEspacios(bd);
             bd.insertarUsuario(new Administrador(DNI_ADMIN, CLAVE_DEMO_ADMIN, "Administrador General", ahora));
             bd.insertarUsuario(new Empleado(DNI_CAJERO1, CLAVE_DEMO_CAJERO, "Carlos Ramírez", ahora));
             bd.insertarUsuario(new Empleado(DNI_CAJERO2, CLAVE_DEMO_CAJERO, "Maria Torres", ahora));
@@ -80,12 +84,52 @@ public final class DatosIniciales {
     }
 
     /**
+     * Distritos de Trujillo (ubigeo INEI), la sede y zonas/espacios de ejemplo para el modo en memoria
+     * (con SQL Server se leen de la base). Hay espacios de sobra para las pruebas de concurrencia.
+     */
+    private static void cargarUbigeoYEspacios(BaseDatos bd) {
+        String[][] distritos = {
+            {"130101", "Trujillo"}, {"130102", "El Porvenir"}, {"130103", "Florencia de Mora"},
+            {"130104", "Huanchaco"}, {"130105", "La Esperanza"}, {"130106", "Laredo"}, {"130107", "Moche"},
+            {"130108", "Poroto"}, {"130109", "Salaverry"}, {"130110", "Simbal"}, {"130111", "Víctor Larco Herrera"},
+        };
+        for (String[] d : distritos) {
+            bd.insertarDistrito(new Distrito(d[0], d[1], "Trujillo", "La Libertad"));
+        }
+        Zona a = new Zona(1, bd.getNombreSede(), "A", "Autos y camionetas (techada)", true);
+        Zona b = new Zona(2, bd.getNombreSede(), "B", "Motos, mototaxis y bicicletas", true);
+        Zona c = new Zona(3, bd.getNombreSede(), "C", "Vehículos pesados (patio)", true);
+        bd.insertarZona(a);
+        bd.insertarZona(b);
+        bd.insertarZona(c);
+        // {zona, id del tipo de vehículo, cantidad de espacios}
+        Object[][] plan = {
+            {a, 6, 20}, {a, 8, 6}, {a, 7, 2}, {a, 9, 2}, {a, 11, 2},
+            {b, 1, 45}, {b, 3, 15}, {b, 5, 6}, {b, 2, 2}, {b, 4, 2},
+            {c, 10, 2}, {c, 12, 1}, {c, 13, 1}, {c, 14, 1}, {c, 15, 2}, {c, 16, 1}, {c, 17, 2},
+            {c, 18, 1}, {c, 19, 1}, {c, 20, 1}, {c, 21, 1}, {c, 22, 1},
+        };
+        int[] siguiente = new int[4];
+        for (Object[] p : plan) {
+            Zona z = (Zona) p[0];
+            for (int i = 0; i < (Integer) p[2]; i++) {
+                bd.insertarEspacio(new Espacio(bd.siguienteIdEspacio(), z, ++siguiente[z.getId()],
+                        bd.buscarTarifa((Integer) p[1]), true));
+            }
+        }
+    }
+
+    /**
      * Marcas y modelos iniciales. Cada modelo tiene su tipo de vehículo (id del tarifario);
-     * cada marca tiene además el modelo "Desconocido" (sin tipo).
+     * la marca "Desconocido" tiene un modelo "Genérico" por cada tipo.
      */
     private static void cargarMarcasYModelos(BaseDatos bd) throws ValidacionException {
+        Marca desconocida = new Marca(bd.siguienteIdMarca(), Marca.DESCONOCIDO);
+        bd.insertarMarca(desconocida);
+        for (Tarifa t : bd.listarTarifas()) {
+            bd.insertarModelo(new Modelo(bd.siguienteIdModelo(), Modelo.nombreGenerico(t), desconocida, t));
+        }
         Object[][] catalogo = {
-            {Marca.DESCONOCIDO},
             {"Toyota", "Yaris", 6, "Corolla", 6, "Hilux", 8, "Hiace", 11},
             {"Nissan", "Sentra", 6, "Versa", 6, "Frontier", 8},
             {"Hyundai", "Accent", 6, "Tucson", 8, "H-1", 9},
@@ -99,7 +143,6 @@ public final class DatosIniciales {
         for (Object[] fila : catalogo) {
             Marca marca = new Marca(bd.siguienteIdMarca(), (String) fila[0]);
             bd.insertarMarca(marca);
-            bd.insertarModelo(new Modelo(bd.siguienteIdModelo(), Marca.DESCONOCIDO, marca, null));
             for (int i = 1; i < fila.length; i += 2) {
                 bd.insertarModelo(new Modelo(bd.siguienteIdModelo(), (String) fila[i], marca,
                         bd.buscarTarifa((Integer) fila[i + 1])));
@@ -175,8 +218,10 @@ public final class DatosIniciales {
             };
             for (Object[] d : dentro) {
                 LocalDateTime entrada = ahora.minusMinutes((Integer) d[2]);
-                Alquiler t = new Alquiler((String) d[0], bd.buscarTarifa((Integer) d[1]), entrada,
-                        bd.generarCorrelativoTicket(entrada.getYear()), (Cliente) d[3], carlos, (Modelo) d[4]);
+                Tarifa tipo = bd.buscarTarifa((Integer) d[1]);
+                Alquiler t = new Alquiler((String) d[0], tipo, entrada,
+                        bd.generarCorrelativoTicket(entrada.getYear()), (Cliente) d[3], carlos, (Modelo) d[4],
+                        bd.primerEspacioLibre(tipo));
                 bd.insertarTicket(t);
             }
 

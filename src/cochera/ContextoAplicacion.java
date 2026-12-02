@@ -14,6 +14,7 @@ import cochera.servicio.CalculadoraTarifa;
 import cochera.servicio.CheckinServicio;
 import cochera.servicio.CheckoutServicio;
 import cochera.servicio.ClienteServicio;
+import cochera.servicio.EspacioServicio;
 import cochera.servicio.CobrosServicio;
 import cochera.servicio.ExportadorCSV;
 import cochera.servicio.MonitoreoServicio;
@@ -39,6 +40,7 @@ public class ContextoAplicacion {
     private final ClienteServicio clientes;
     private final VentaServicio ventas;
     private final VehiculoServicio vehiculos;
+    private final EspacioServicio espacios;
     private final AlquilerMensualServicio mensuales;
     private final CheckinServicio checkin;
     private final CheckoutServicio checkout;
@@ -74,6 +76,7 @@ public class ContextoAplicacion {
         clientes = new ClienteServicio(baseDatos, reloj, auth);
         ventas = new VentaServicio(baseDatos, auth);
         vehiculos = new VehiculoServicio(baseDatos, auth);
+        espacios = new EspacioServicio(baseDatos, auth);
         checkin = new CheckinServicio(baseDatos, reloj, turnos, clientes, vehiculos);
         mensuales = new AlquilerMensualServicio(baseDatos, reloj, auth);
         checkout = new CheckoutServicio(baseDatos, reloj, auth, turnos, calculadora, ventas);
@@ -168,6 +171,15 @@ public class ContextoAplicacion {
 
     public VehiculoServicio getVehiculos() {
         return vehiculos;
+    }
+
+    public EspacioServicio getEspacios() {
+        return espacios;
+    }
+
+    /** true si la app está conectada a SQL Server (CocheraLosAngelesBD); false = modo en memoria. */
+    public boolean conectadoASql() {
+        return baseDatos.getSql() != null;
     }
 
     public AlquilerMensualServicio getMensuales() {

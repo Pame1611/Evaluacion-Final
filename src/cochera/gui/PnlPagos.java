@@ -237,7 +237,11 @@ public class PnlPagos extends javax.swing.JPanel implements Refrescable {
         final Pago p = seleccionado();
         if (p != null && Dialogos.confirmar(this, "¿Anular el ticket " + p.getTicket().getCodigoBarras()
                 + "?\nEl pago queda como registro histórico.")) {
-            if (gui.ejecutar(this, () -> gui.getApp().getAdmin().anularTicket(p.getTicket()))) {
+            final String motivo = Dialogos.pedirTexto(this, "Motivo de la anulación (queda en la tabla ANULACION):");
+            if (motivo == null) {
+                return;
+            }
+            if (gui.ejecutar(this, () -> gui.getApp().getAdmin().anularTicket(p.getTicket(), motivo))) {
                 Dialogos.info(this, "Ticket anulado.");
             }
             cargar();

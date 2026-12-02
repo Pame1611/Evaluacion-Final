@@ -901,7 +901,8 @@ BEGIN
 END;
 GO
 
-/* Corrección del método de pago (solo administrador), auditada por el trigger. */
+/* Corrección del método de pago, auditada por el trigger. La puede hacer un administrador
+   o el cajero dueño del turno en el que se cobró, mientras ese turno siga abierto. */
 CREATE OR ALTER PROCEDURE dbo.sp_pago_cambiar_metodo
     @pago_id        INT,
     @metodo_pago_id INT,
@@ -914,10 +915,12 @@ BEGIN
     BEGIN TRY
         IF @tc = 0 BEGIN TRANSACTION; ELSE SAVE TRANSACTION sp_pago_cambiar_metodo;
 
-        IF dbo.fn_es_admin(@usuario_id) = 0
-            THROW 50133, N'Solo un administrador activo puede corregir el método de pago.', 1;
         IF NOT EXISTS (SELECT 1 FROM dbo.PAGO WHERE pago_id = @pago_id)
             THROW 50051, N'El pago no existe.', 1;
+        IF dbo.fn_es_admin(@usuario_id) = 0
+           AND NOT EXISTS (SELECT 1 FROM dbo.PAGO p JOIN dbo.TURNO_CAJA tc ON tc.turno_id = p.turno_id
+                           WHERE p.pago_id = @pago_id AND tc.usuario_id = @usuario_id AND tc.fecha_cierre IS NULL)
+            THROW 50133, N'Solo un administrador, o el cajero con su turno aún abierto, puede corregir el método de pago.', 1;
         DECLARE @es_efectivo BIT = (SELECT es_efectivo FROM dbo.METODO_PAGO WHERE metodo_pago_id = @metodo_pago_id);
         IF @es_efectivo IS NULL
             THROW 50050, N'Método de pago no válido.', 1;

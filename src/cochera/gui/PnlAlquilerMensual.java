@@ -28,19 +28,34 @@ public class PnlAlquilerMensual extends javax.swing.JPanel implements Refrescabl
                 .columna("Código", AlquilerMensual::getCodigoBarras)
                 .columna("Cliente", a -> a.getCliente().getNombreCompleto() + " (" + a.getCliente().getDni() + ")")
                 .columna("Placa", AlquilerMensual::getPlacaFormateada)
+                .columna("Espacio", AlquilerMensual::getCodigoEspacio)
                 .columna("Vehículo", a -> a.getDescripcionVehiculo() + " · " + a.getTarifa().getTipoVehiculo())
                 .columna("Inicio", a -> FechaUtil.fecha(a.getFechaInicio()))
+                .columna("Meses", AlquilerMensual::getMesesContratados)
                 .columna("Fin", a -> FechaUtil.fecha(a.getFechaFin()))
+                .columna("Precio pactado", a -> Dinero.soles(a.getPrecioMensual()))
                 .columna("Subtotal", a -> Dinero.soles(a.calcularSubtotal(srv.momentoDeCalculo(a))))
-                .columna("Descuento 10%", a -> "-" + Dinero.soles(a.calcularDescuento(srv.momentoDeCalculo(a))))
+                .columna("Descuento", a -> "-" + Dinero.soles(a.calcularDescuento(srv.momentoDeCalculo(a))))
                 .columna("Total", a -> Dinero.soles(a.calcularMonto(srv.momentoDeCalculo(a))))
-                .columna("Estado", a -> a.estaEnCurso() ? "VIGENTE" : a.getEstado().name());
+                .columna("Estado", a -> situacion(a, srv));
         tblAlquileres.setModel(modelo);
         Estilo.tabla(tblAlquileres);
-        Estilo.anchos(tblAlquileres, 120, 200, 75, 210, 85, 85, 90, 105, 85, 80);
-        Estilo.derecha(tblAlquileres, 6, 7, 8);
+        Estilo.anchos(tblAlquileres, 120, 190, 75, 60, 190, 80, 50, 80, 95, 85, 85, 85, 95);
+        Estilo.derecha(tblAlquileres, 6, 8, 9, 10, 11);
         Estilo.botonPrimario(btnBuscar);
         Estilo.botonSecundario(btnTodos);
+    }
+
+    /** Igual que la vista v_alquileres_mensuales: VIGENTE, POR VENCER, VENCIDO, FINALIZADO o ANULADO. */
+    private static String situacion(AlquilerMensual a, AlquilerMensualServicio srv) {
+        if (!a.estaEnCurso()) {
+            return a.getEstado().name().equals("PAGADO") ? "FINALIZADO" : a.getEstado().name();
+        }
+        java.time.LocalDateTime ahora = srv.momentoDeCalculo(a);
+        if (ahora.isAfter(a.getFechaFin())) {
+            return "VENCIDO";
+        }
+        return ahora.plusDays(3).isBefore(a.getFechaFin()) ? "VIGENTE" : "POR VENCER";
     }
 
     @Override

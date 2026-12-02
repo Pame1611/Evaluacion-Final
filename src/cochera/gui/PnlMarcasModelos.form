@@ -314,7 +314,7 @@
             <Property name="foreground" type="java.awt.Color" editor="org.netbeans.beaninfo.editors.ColorEditor">
               <Color blue="7a" green="71" red="71" type="rgb"/>
             </Property>
-            <Property name="text" type="java.lang.String" value='&lt;html&gt;&lt;body style="width:215px"&gt;Cada marca tiene un modelo "Desconocido" para cuando no se conoce el modelo. No se puede eliminar una marca o un modelo que ya se usó en un alquiler (llave foránea).&lt;/body&gt;&lt;/html&gt;'/>
+            <Property name="text" type="java.lang.String" value='&lt;html&gt;&lt;body style="width:215px"&gt;Todo modelo tiene su tipo de vehículo. Si no se conoce la marca se usa "Desconocido", que tiene un modelo "Genérico" por cada tipo. No se puede eliminar una marca o un modelo que ya se usó en un alquiler (llave foránea).&lt;/body&gt;&lt;/html&gt;'/>
           </Properties>
           <Constraints>
             <Constraint layoutClass="org.netbeans.modules.form.compat2.layouts.DesignGridBagLayout" value="org.netbeans.modules.form.compat2.layouts.DesignGridBagLayout$GridBagConstraintsDescription">

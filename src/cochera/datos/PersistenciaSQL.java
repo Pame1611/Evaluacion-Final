@@ -5,7 +5,9 @@ import cochera.modelo.Administrador;
 import cochera.modelo.Alquiler;
 import cochera.modelo.AlquilerMensual;
 import cochera.modelo.Cliente;
+import cochera.modelo.Distrito;
 import cochera.modelo.Empleado;
+import cochera.modelo.Espacio;
 import cochera.modelo.EstadoTicket;
 import cochera.modelo.Marca;
 import cochera.modelo.MetodoPago;
@@ -13,13 +15,15 @@ import cochera.modelo.Modelo;
 import cochera.modelo.Pago;
 import cochera.modelo.Rol;
 import cochera.modelo.Tarifa;
+import cochera.modelo.Telefono;
 import cochera.modelo.TipoAlquiler;
 import cochera.modelo.TurnoCaja;
 import cochera.modelo.Usuario;
 import cochera.modelo.Venta;
-import cochera.util.Dinero;
+import cochera.modelo.Zona;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.sql.CallableStatement;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -28,61 +32,67 @@ import java.sql.Statement;
 import java.sql.Timestamp;
 import java.sql.Types;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
- * Capa JDBC: lee y escribe en SQL Server (base CocheraLosAngeles, script sql/01_crear_base.sql).
+ * Capa JDBC con la base normalizada CocheraLosAngelesBD (scripts sql/01 a 03).
  *
- * BaseDatos sigue siendo la "memoria" de la app; esta clase solo:
- *  1) al arrancar, carga todas las tablas en BaseDatos (cargarEn), y
- *  2) cada vez que la app guarda o cambia algo, lo escribe primero en SQL Server.
- * Si SQL Server rechaza algo, se lanza ValidacionException y BaseDatos no cambia la memoria.
+ * BaseDatos sigue siendo la "memoria" de la app; esta clase:
+ *  1) al arrancar, LEE todas las tablas y las pasa a BaseDatos (cargarEn), y
+ *  2) cada vez que la app guarda o cambia algo, lo ESCRIBE en SQL Server llamando a los
+ *     procedimientos almacenados (sp_*): la app nunca hace INSERT/UPDATE/DELETE directo.
+ *     Así las reglas del negocio viven en la base y la cuenta de la app puede tener
+ *     DENY INSERT/UPDATE/DELETE (sql/05_seguridad.sql).
+ * Si SQL Server rechaza algo, se lanza ValidacionException con el mensaje del procedimiento y
+ * la memoria no cambia.
  *
- * Todas las consultas usan PreparedStatement (parámetros ?), nunca texto armado con datos del usuario.
- * Los ids de la app (UUID) no existen en SQL: se busca por las llaves naturales (DNI, código del
- * ticket). Solo los turnos necesitan un mapa (id de Java -> turno_id de SQL).
+ * Los objetos de Java usan UUID o llaves naturales (DNI, código de ticket); los id de SQL Server
+ * se guardan en mapas (DNI → usuario_id, documento → cliente_id, código → ticket_id, turno → turno_id).
  */
 public class PersistenciaSQL {
 
     private final Connection con;
     private final Map<MetodoPago, Integer> idMetodo = new EnumMap<>(MetodoPago.class);
     private final Map<String, Integer> idTurno = new HashMap<>();
+    private final Map<String, Integer> idUsuario = new HashMap<>();
+    private final Map<String, Integer> idCliente = new HashMap<>();
+    private final Map<String, Integer> idTicket = new HashMap<>();
+    private int idSede;
 
     private interface Trabajo {
         void hacer() throws SQLException, ValidacionException;
     }
 
-    public PersistenciaSQL(Connection con) throws SQLException {
-        this.con = con;
-        prepararCatalogos();
+    /** Parámetro de salida de un procedimiento (OUTPUT). */
+    private static final class Salida {
+        final int tipo;
+
+        Salida(int tipo) {
+            this.tipo = tipo;
+        }
     }
 
-    // ───────────────────────────── CATÁLOGOS (ROL y METODO_PAGO) ─────────────────────────────
+    private static final Salida SALIDA_ENTERO = new Salida(Types.INTEGER);
+    private static final Salida SALIDA_TEXTO = new Salida(Types.VARCHAR);
+    private static final Salida SALIDA_DINERO = new Salida(Types.DECIMAL);
 
-    /** Crea los roles y métodos de pago si la base está vacía (por si no se corrió 02_datos_de_prueba.sql). */
-    private void prepararCatalogos() throws SQLException {
-        String rol = "IF NOT EXISTS (SELECT 1 FROM dbo.ROL WHERE nombre = ?) "
-                + "INSERT INTO dbo.ROL (nombre, descripcion) VALUES (?, ?)";
-        try (PreparedStatement ps = con.prepareStatement(rol)) {
-            for (Rol r : Rol.values()) {
-                ps.setString(1, r.name());
-                ps.setString(2, r.name());
-                ps.setString(3, r == Rol.ADMIN ? "Administrador" : "Cajero");
-                ps.executeUpdate();
-            }
+    /** Valor nulo con su tipo SQL (setNull necesita saber el tipo). */
+    private enum Nulo {
+        ENTERO(Types.INTEGER), FECHA(Types.TIMESTAMP), TEXTO(Types.VARCHAR), DINERO(Types.DECIMAL);
+
+        final int tipo;
+
+        Nulo(int tipo) {
+            this.tipo = tipo;
         }
-        String metodo = "IF NOT EXISTS (SELECT 1 FROM dbo.METODO_PAGO WHERE nombre = ?) "
-                + "INSERT INTO dbo.METODO_PAGO (nombre, es_efectivo) VALUES (?, ?)";
-        try (PreparedStatement ps = con.prepareStatement(metodo)) {
-            for (MetodoPago m : MetodoPago.values()) {
-                ps.setString(1, m.name());
-                ps.setString(2, m.name());
-                ps.setBoolean(3, m == MetodoPago.EFECTIVO);
-                ps.executeUpdate();
-            }
-        }
+    }
+
+    public PersistenciaSQL(Connection con) throws SQLException {
+        this.con = con;
         try (Statement st = con.createStatement();
              ResultSet rs = st.executeQuery("SELECT metodo_pago_id, nombre FROM dbo.METODO_PAGO")) {
             while (rs.next()) {
@@ -93,6 +103,9 @@ public class PersistenciaSQL {
                 }
             }
         }
+        if (idMetodo.size() < MetodoPago.values().length) {
+            throw new SQLException("La base no tiene los métodos de pago. Ejecuta sql/03_datos_iniciales.sql.");
+        }
     }
 
     // ───────────────────────────── CARGA INICIAL ─────────────────────────────
@@ -100,20 +113,24 @@ public class PersistenciaSQL {
     /** Pasa todo lo que hay en SQL Server a la memoria de la app (se llama una vez, al arrancar). */
     public void cargarEn(BaseDatos bd) throws SQLException, ValidacionException {
         try (Statement st = con.createStatement()) {
-            try (ResultSet rs = st.executeQuery("SELECT u.dni, u.password_hash, u.nombre_completo, u.fecha_creacion, r.nombre "
-                    + "FROM dbo.USUARIO u JOIN dbo.ROL r ON r.rol_id = u.rol_id ORDER BY u.usuario_id")) {
+            // Usuarios (el nombre completo es una columna calculada de nombres + apellidos)
+            try (ResultSet rs = st.executeQuery("SELECT u.usuario_id, u.dni, u.password_hash, u.nombre_completo, "
+                    + "u.fecha_creacion, r.nombre, u.activo FROM dbo.USUARIO u JOIN dbo.ROL r ON r.rol_id = u.rol_id "
+                    + "ORDER BY u.usuario_id")) {
                 while (rs.next()) {
-                    String dni = rs.getString(1).trim();
-                    String hash = rs.getString(2).trim();
-                    String nombre = rs.getString(3);
-                    LocalDateTime creado = fecha(rs, 4);
-                    bd.insertarUsuario(Rol.ADMIN.name().equals(rs.getString(5).trim())
-                            ? Administrador.desdeBase(dni, hash, nombre, creado)
-                            : Empleado.desdeBase(dni, hash, nombre, creado));
+                    String dni = rs.getString(2).trim();
+                    Usuario u = Rol.ADMIN.name().equals(rs.getString(6).trim())
+                            ? Administrador.desdeBase(dni, rs.getString(3).trim(), rs.getString(4), fecha(rs, 5))
+                            : Empleado.desdeBase(dni, rs.getString(3).trim(), rs.getString(4), fecha(rs, 5));
+                    u.setActivo(rs.getBoolean(7));
+                    bd.insertarUsuario(u);
+                    idUsuario.put(dni, rs.getInt(1));
                 }
             }
-            try (ResultSet rs = st.executeQuery("SELECT tarifa_id, tipo_vehiculo, costo_base_12h, sobrecargo_hora, "
-                    + "tarifa_mensual FROM dbo.TARIFA ORDER BY tarifa_id")) {
+            // Tipos de vehículo con su tarifa (en Java, Tarifa.id = tipo_vehiculo_id)
+            try (ResultSet rs = st.executeQuery("SELECT tv.tipo_vehiculo_id, tv.nombre, f.costo_base_12h, "
+                    + "f.sobrecargo_hora, f.tarifa_mensual FROM dbo.TIPO_VEHICULO tv "
+                    + "JOIN dbo.TARIFA f ON f.tipo_vehiculo_id = tv.tipo_vehiculo_id ORDER BY tv.tipo_vehiculo_id")) {
                 while (rs.next()) {
                     bd.insertarTarifa(new Tarifa(rs.getInt(1), rs.getString(2), rs.getDouble(3),
                             rs.getDouble(4), rs.getDouble(5)));
@@ -124,27 +141,79 @@ public class PersistenciaSQL {
                     bd.insertarMarca(new Marca(rs.getInt(1), rs.getString(2)));
                 }
             }
-            try (ResultSet rs = st.executeQuery("SELECT modelo_id, nombre, marca_id, tarifa_id FROM dbo.MODELO "
+            try (ResultSet rs = st.executeQuery("SELECT modelo_id, nombre, marca_id, tipo_vehiculo_id FROM dbo.MODELO "
                     + "ORDER BY modelo_id")) {
                 while (rs.next()) {
-                    int tarifaId = rs.getInt(4);
-                    Tarifa tarifa = rs.wasNull() ? null : bd.buscarTarifa(tarifaId);
-                    bd.insertarModelo(new Modelo(rs.getInt(1), rs.getString(2), bd.buscarMarca(rs.getInt(3)), tarifa));
+                    bd.insertarModelo(new Modelo(rs.getInt(1), rs.getString(2), bd.buscarMarca(rs.getInt(3)),
+                            bd.buscarTarifa(rs.getInt(4))));
                 }
             }
-            try (ResultSet rs = st.executeQuery("SELECT numero_documento, nombre_completo, telefono, fecha_registro "
-                    + "FROM dbo.CLIENTE ORDER BY cliente_id")) {
+            // Ubigeo (distrito → provincia → departamento)
+            try (ResultSet rs = st.executeQuery("SELECT d.distrito_id, d.nombre, p.nombre, de.nombre FROM dbo.DISTRITO d "
+                    + "JOIN dbo.PROVINCIA p ON p.provincia_id = d.provincia_id "
+                    + "JOIN dbo.DEPARTAMENTO de ON de.departamento_id = p.departamento_id ORDER BY d.distrito_id")) {
                 while (rs.next()) {
-                    String telefono = rs.getString(3);
-                    bd.insertarCliente(new Cliente(rs.getString(1).trim(), rs.getString(2),
-                            telefono == null ? "" : telefono, fecha(rs, 4)));
+                    bd.insertarDistrito(new Distrito(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4)));
+                }
+            }
+            // Sede, zonas y espacios
+            try (ResultSet rs = st.executeQuery("SELECT TOP 1 sede_id, nombre FROM dbo.SEDE WHERE activo = 1 ORDER BY sede_id")) {
+                if (rs.next()) {
+                    idSede = rs.getInt(1);
+                    bd.setNombreSede(rs.getString(2));
+                }
+            }
+            try (ResultSet rs = st.executeQuery("SELECT z.zona_id, s.nombre, z.nombre, z.descripcion, "
+                    + "CAST(CASE WHEN z.activo = 1 AND s.activo = 1 THEN 1 ELSE 0 END AS BIT) "
+                    + "FROM dbo.ZONA z JOIN dbo.SEDE s ON s.sede_id = z.sede_id ORDER BY z.nombre")) {
+                while (rs.next()) {
+                    bd.insertarZona(new Zona(rs.getInt(1), rs.getString(2), rs.getString(3), rs.getString(4),
+                            rs.getBoolean(5)));
+                }
+            }
+            try (ResultSet rs = st.executeQuery("SELECT espacio_id, zona_id, numero, tipo_vehiculo_id, activo "
+                    + "FROM dbo.ESPACIO ORDER BY zona_id, numero")) {
+                while (rs.next()) {
+                    bd.insertarEspacio(new Espacio(rs.getInt(1), bd.buscarZona(rs.getInt(2)), rs.getInt(3),
+                            bd.buscarTarifa(rs.getInt(4)), rs.getBoolean(5)));
+                }
+            }
+            // Clientes y sus teléfonos (1:N)
+            Map<Integer, Cliente> clientes = new HashMap<>();
+            try (ResultSet rs = st.executeQuery("SELECT c.cliente_id, td.codigo, c.numero_documento, c.nombres, "
+                    + "c.apellido_paterno, c.apellido_materno, c.direccion, c.distrito_id, c.fecha_registro "
+                    + "FROM dbo.CLIENTE c JOIN dbo.TIPO_DOCUMENTO td ON td.tipo_documento_id = c.tipo_documento_id "
+                    + "ORDER BY c.cliente_id")) {
+                while (rs.next()) {
+                    String distrito = rs.getString(8);
+                    Cliente c = new Cliente(rs.getString(2), rs.getString(3), rs.getString(4), rs.getString(5),
+                            rs.getString(6), rs.getString(7), distrito == null ? null : bd.buscarDistrito(distrito),
+                            fecha(rs, 9));
+                    bd.insertarCliente(c);
+                    clientes.put(rs.getInt(1), c);
+                    idCliente.put(c.getDni(), rs.getInt(1));
+                }
+            }
+            Map<Integer, List<Telefono>> telefonos = new HashMap<>();
+            try (ResultSet rs = st.executeQuery("SELECT telefono_id, cliente_id, numero, tipo, es_principal "
+                    + "FROM dbo.TELEFONO_CLIENTE ORDER BY es_principal DESC, telefono_id")) {
+                while (rs.next()) {
+                    telefonos.computeIfAbsent(rs.getInt(2), k -> new ArrayList<>())
+                            .add(new Telefono(rs.getInt(1), rs.getString(3), rs.getString(4), rs.getBoolean(5)));
+                }
+            }
+            for (Map.Entry<Integer, List<Telefono>> e : telefonos.entrySet()) {
+                Cliente c = clientes.get(e.getKey());
+                if (c != null) {
+                    c.setTelefonos(e.getValue());
                 }
             }
 
+            // Turnos de caja (estado y diferencia son columnas calculadas)
             Map<Integer, TurnoCaja> turnos = new HashMap<>();
             try (ResultSet rs = st.executeQuery("SELECT t.turno_id, u.dni, t.fecha_apertura, t.fecha_cierre, "
-                    + "t.efectivo_sistema, t.efectivo_declarado, t.estado "
-                    + "FROM dbo.TURNO_CAJA t JOIN dbo.USUARIO u ON u.usuario_id = t.usuario_id ORDER BY t.turno_id")) {
+                    + "t.efectivo_sistema, t.efectivo_declarado FROM dbo.TURNO_CAJA t "
+                    + "JOIN dbo.USUARIO u ON u.usuario_id = t.usuario_id ORDER BY t.turno_id")) {
                 while (rs.next()) {
                     Usuario u = bd.buscarUsuarioPorDni(rs.getString(2).trim());
                     if (!(u instanceof Empleado)) {
@@ -153,11 +222,9 @@ public class PersistenciaSQL {
                         continue;
                     }
                     TurnoCaja turno = new TurnoCaja((Empleado) u, fecha(rs, 3));
-                    if ("CERRADO".equals(rs.getString(7).trim())) {
-                        LocalDateTime cierre = fecha(rs, 4);
-                        double sistema = rs.getDouble(5);
-                        double declarado = rs.getDouble(6);
-                        turno.cerrar(cierre == null ? turno.getFechaApertura() : cierre, declarado, sistema);
+                    LocalDateTime cierre = fecha(rs, 4);
+                    if (cierre != null) {
+                        turno.cerrar(cierre, rs.getDouble(6), rs.getDouble(5));
                     }
                     bd.insertarTurno(turno);
                     turnos.put(rs.getInt(1), turno);
@@ -165,48 +232,52 @@ public class PersistenciaSQL {
                 }
             }
 
+            // Tickets: la tarifa sale de placa → modelo → tipo (3FN); la salida es la fecha del pago
             Map<Integer, Alquiler> tickets = new HashMap<>();
-            try (ResultSet rs = st.executeQuery("SELECT tk.ticket_id, tk.codigo_ticket, tk.placa, tk.tarifa_id, "
-                    + "tk.turno_entrada_id, c.numero_documento, tk.modelo_id, tk.tipo_alquiler, tk.fecha_entrada, "
-                    + "tk.fecha_salida, tk.fecha_inicio, tk.estado "
-                    + "FROM dbo.TICKET tk JOIN dbo.CLIENTE c ON c.cliente_id = tk.cliente_id ORDER BY tk.ticket_id")) {
+            try (ResultSet rs = st.executeQuery("SELECT tk.ticket_id, tk.codigo_ticket, tk.placa, v.modelo_id, "
+                    + "tk.turno_entrada_id, tk.cliente_id, tk.tipo_alquiler, tk.fecha_entrada, tk.estado, tk.espacio_id, "
+                    + "am.meses_contratados, am.precio_mensual, am.porcentaje_descuento, p.fecha_pago "
+                    + "FROM dbo.TICKET tk JOIN dbo.VEHICULO v ON v.placa = tk.placa "
+                    + "LEFT JOIN dbo.ALQUILER_MENSUAL am ON am.ticket_id = tk.ticket_id "
+                    + "LEFT JOIN dbo.PAGO p ON p.ticket_id = tk.ticket_id ORDER BY tk.ticket_id")) {
                 while (rs.next()) {
                     String codigo = rs.getString(2).trim();
                     TurnoCaja turno = turnos.get(rs.getInt(5));
-                    if (turno == null) {
-                        System.out.println("[Base de datos] Se omite el ticket " + codigo + ": su turno no se cargó.");
+                    Modelo modelo = bd.buscarModelo(rs.getInt(4));
+                    Cliente cliente = clientes.get(rs.getInt(6));
+                    if (turno == null || modelo == null || cliente == null) {
+                        System.out.println("[Base de datos] Se omite el ticket " + codigo + ": faltan sus datos.");
                         continue;
                     }
                     String placa = rs.getString(3).trim();
-                    Tarifa tarifa = bd.buscarTarifa(rs.getInt(4));
-                    Cliente cliente = bd.buscarCliente(rs.getString(6).trim());
-                    int modeloId = rs.getInt(7);
-                    Modelo modelo = rs.wasNull() ? null : bd.buscarModelo(modeloId);
-                    LocalDateTime entrada = fecha(rs, 9);
-                    LocalDateTime salida = fecha(rs, 10);
-                    LocalDateTime inicio = fecha(rs, 11);
-                    Alquiler a = TipoAlquiler.MENSUAL.name().equals(rs.getString(8).trim())
-                            ? new AlquilerMensual(placa, tarifa, inicio == null ? entrada : inicio, codigo, cliente,
-                                    turno.getEmpleado(), modelo)
-                            : new Alquiler(placa, tarifa, entrada, codigo, cliente, turno.getEmpleado(), modelo);
-                    String estado = rs.getString(12).trim();
-                    if (!EstadoTicket.EN_CURSO.name().equals(estado)) {
-                        if (salida != null || EstadoTicket.PAGADO.name().equals(estado)) {
-                            a.registrarSalida(salida == null ? a.getHoraEntrada() : salida);
-                        }
-                        if (EstadoTicket.ANULADO.name().equals(estado)) {
-                            a.anular();
-                        }
+                    Espacio espacio = bd.buscarEspacio(rs.getInt(10));
+                    LocalDateTime entrada = fecha(rs, 8);
+                    Alquiler a;
+                    if (TipoAlquiler.MENSUAL.name().equals(rs.getString(7).trim()) && rs.getObject(11) != null) {
+                        a = new AlquilerMensual(placa, modelo.getTipoVehiculo(), entrada, codigo, cliente,
+                                turno.getEmpleado(), modelo, espacio, rs.getInt(11), rs.getDouble(12), rs.getDouble(13));
+                    } else {
+                        a = new Alquiler(placa, modelo.getTipoVehiculo(), entrada, codigo, cliente,
+                                turno.getEmpleado(), modelo, espacio);
+                    }
+                    String estado = rs.getString(9).trim();
+                    LocalDateTime salida = fecha(rs, 14);
+                    if (salida != null) {
+                        a.registrarSalida(salida);
+                    }
+                    if (EstadoTicket.ANULADO.name().equals(estado)) {
+                        a.anular();
                     }
                     bd.insertarTicket(a);
                     tickets.put(rs.getInt(1), a);
+                    idTicket.put(codigo, rs.getInt(1));
                 }
             }
 
-            Map<Integer, Pago> pagos = new HashMap<>();
+            // Pagos; la "venta" ya no es tabla: se arma con el cliente del ticket (vista v_ventas_cliente)
             try (ResultSet rs = st.executeQuery("SELECT p.pago_id, p.ticket_id, p.turno_id, m.nombre, p.monto_total, "
-                    + "p.fecha_pago FROM dbo.PAGO p JOIN dbo.METODO_PAGO m ON m.metodo_pago_id = p.metodo_pago_id "
-                    + "ORDER BY p.pago_id")) {
+                    + "p.fecha_pago, p.numero_comprobante FROM dbo.PAGO p "
+                    + "JOIN dbo.METODO_PAGO m ON m.metodo_pago_id = p.metodo_pago_id ORDER BY p.pago_id")) {
                 while (rs.next()) {
                     Alquiler ticket = tickets.get(rs.getInt(2));
                     TurnoCaja turno = turnos.get(rs.getInt(3));
@@ -217,19 +288,9 @@ public class PersistenciaSQL {
                     }
                     Pago pago = new Pago(ticket, turno, rs.getDouble(5), MetodoPago.valueOf(rs.getString(4).trim()),
                             fecha(rs, 6));
+                    pago.setNumeroComprobante(rs.getString(7));
                     bd.insertarPago(pago);
-                    pagos.put(rs.getInt(1), pago);
-                }
-            }
-            try (ResultSet rs = st.executeQuery("SELECT v.ticket_id, v.pago_id, c.numero_documento "
-                    + "FROM dbo.VENTA v JOIN dbo.CLIENTE c ON c.cliente_id = v.cliente_id ORDER BY v.venta_id")) {
-                while (rs.next()) {
-                    Alquiler ticket = tickets.get(rs.getInt(1));
-                    Pago pago = pagos.get(rs.getInt(2));
-                    Cliente cliente = bd.buscarCliente(rs.getString(3).trim());
-                    if (ticket != null && pago != null && cliente != null) {
-                        bd.insertarVenta(new Venta(cliente, ticket, pago));
-                    }
+                    bd.insertarVenta(new Venta(ticket.getCliente(), ticket, pago));
                 }
             }
         }
@@ -238,245 +299,285 @@ public class PersistenciaSQL {
     // ───────────────────────────── USUARIOS ─────────────────────────────
 
     public synchronized void guardarUsuario(Usuario u) throws ValidacionException {
-        ejecutar("INSERT INTO dbo.USUARIO (rol_id, dni, password_hash, nombre_completo, activo, fecha_creacion) "
-                + "VALUES ((SELECT rol_id FROM dbo.ROL WHERE nombre = ?), ?, ?, ?, 1, ?)",
-                u.getRol().name(), u.getDni(), u.getPasswordHash(), u.getNombreCompleto(), u.getCreadoEn());
+        String[] n = u.getNombrePartido();
+        Object[] r = ejecutarSp("sp_usuario_registrar", u.getRol().name(), u.getDni(), u.getPasswordHash(),
+                n[0], n[1], texto(n[2]), u.getCreadoEn(), SALIDA_ENTERO);
+        idUsuario.put(u.getDni(), (Integer) r[7]);
     }
 
-    // ───────────────────────────── TARIFAS, MARCAS Y MODELOS ─────────────────────────────
+    // ───────────────────────────── TIPOS DE VEHÍCULO, TARIFAS, MARCAS Y MODELOS ─────────────────────────────
 
-    public synchronized void guardarTarifa(Tarifa t) throws ValidacionException {
-        conIdentidad("TARIFA", "INSERT INTO dbo.TARIFA (tarifa_id, tipo_vehiculo, costo_base_12h, sobrecargo_hora, "
-                + "tarifa_mensual, activo) VALUES (?, ?, ?, ?, ?, 1)",
-                t.getId(), t.getTipoVehiculo(), dinero(t.getCostoBase()), dinero(t.getSobrecargoHora()),
-                dinero(t.getTarifaMensual()));
+    /** Crea el tipo con su tarifa y su modelo "Genérico". Devuelve {tipo_vehiculo_id, modelo_id genérico}. */
+    public synchronized int[] agregarTipoVehiculo(String nombre, double base, double sobrecargo, double mensual)
+            throws ValidacionException {
+        Object[] r = ejecutarSp("sp_tipo_vehiculo_agregar", nombre, dinero(base), dinero(sobrecargo), dinero(mensual),
+                SALIDA_ENTERO);
+        int tipoId = (Integer) r[4];
+        try (PreparedStatement ps = con.prepareStatement("SELECT mo.modelo_id FROM dbo.MODELO mo "
+                + "JOIN dbo.MARCA ma ON ma.marca_id = mo.marca_id WHERE ma.nombre = 'Desconocido' AND mo.tipo_vehiculo_id = ?")) {
+            ps.setInt(1, tipoId);
+            try (ResultSet rs = ps.executeQuery()) {
+                return new int[] {tipoId, rs.next() ? rs.getInt(1) : 0};
+            }
+        } catch (SQLException e) {
+            throw error(e);
+        }
     }
 
-    /** Cambia los precios y deja quién lo hizo para el trigger TR_TARIFA_auditoria. */
+    /** Cambia los precios; el trigger TR_TARIFA_auditoria guarda quién lo hizo. */
     public synchronized void actualizarTarifa(Tarifa t, Usuario quien) throws ValidacionException {
-        ejecutar("SET NOCOUNT ON; "
-                + "DECLARE @u INT = (SELECT usuario_id FROM dbo.USUARIO WHERE dni = ?); "
-                + "EXEC sp_set_session_context N'usuario_id', @u; "
-                + "UPDATE dbo.TARIFA SET costo_base_12h = ?, sobrecargo_hora = ?, tarifa_mensual = ? WHERE tarifa_id = ?; "
-                + "EXEC sp_set_session_context N'usuario_id', NULL;",
-                quien.getDni(), dinero(t.getCostoBase()), dinero(t.getSobrecargoHora()),
-                dinero(t.getTarifaMensual()), t.getId());
+        ejecutarSp("sp_tarifa_actualizar", t.getId(), dinero(t.getCostoBase()), dinero(t.getSobrecargoHora()),
+                dinero(t.getTarifaMensual()), usuarioId(quien));
     }
 
-    public synchronized void guardarMarca(Marca m) throws ValidacionException {
-        conIdentidad("MARCA", "INSERT INTO dbo.MARCA (marca_id, nombre) VALUES (?, ?)", m.getId(), m.getNombre());
+    public synchronized int agregarMarca(String nombre) throws ValidacionException {
+        return (Integer) ejecutarSp("sp_marca_agregar", nombre, SALIDA_ENTERO)[1];
     }
 
-    public synchronized void guardarModelo(Modelo m) throws ValidacionException {
-        conIdentidad("MODELO", "INSERT INTO dbo.MODELO (modelo_id, marca_id, nombre, tarifa_id) VALUES (?, ?, ?, ?)",
-                m.getId(), m.getMarca().getId(), m.getNombre(),
-                m.getTipoVehiculo() == null ? Nulo.ENTERO : m.getTipoVehiculo().getId());
+    public synchronized void eliminarMarca(Marca m) throws ValidacionException {
+        ejecutarSp("sp_marca_eliminar", m.getId());
+    }
+
+    public synchronized int agregarModelo(Marca marca, String nombre, Tarifa tipo) throws ValidacionException {
+        return (Integer) ejecutarSp("sp_modelo_agregar", marca.getId(), nombre, tipo.getId(), SALIDA_ENTERO)[3];
     }
 
     public synchronized void eliminarModelo(Modelo m) throws ValidacionException {
-        ejecutar("DELETE FROM dbo.MODELO WHERE modelo_id = ?", m.getId());
+        ejecutarSp("sp_modelo_eliminar", m.getId());
     }
 
-    /** Borra la marca y sus modelos juntos (si algo falla, no se borra nada). */
-    public synchronized void eliminarMarca(final Marca m) throws ValidacionException {
-        enTransaccion(new Trabajo() {
-            @Override
-            public void hacer() throws SQLException {
-                actualizar("DELETE FROM dbo.MODELO WHERE marca_id = ?", m.getId());
-                actualizar("DELETE FROM dbo.MARCA WHERE marca_id = ?", m.getId());
+    // ───────────────────────────── ZONAS Y ESPACIOS ─────────────────────────────
+
+    public synchronized int agregarZona(String nombre, String descripcion) throws ValidacionException {
+        if (idSede == 0) {
+            throw new ValidacionException("La base no tiene una sede activa. Ejecuta sql/03_datos_iniciales.sql.");
+        }
+        return (Integer) ejecutarSp("sp_zona_agregar", idSede, nombre, texto(descripcion), SALIDA_ENTERO)[3];
+    }
+
+    public synchronized void actualizarZona(Zona z, String nombre, String descripcion, boolean activo)
+            throws ValidacionException {
+        ejecutarSp("sp_zona_actualizar", z.getId(), nombre, texto(descripcion), activo);
+    }
+
+    /** Crea los espacios del rango y devuelve los que quedaron en la zona {espacio_id, numero, tipo, activo}. */
+    public synchronized List<int[]> generarEspacios(Zona z, int desde, int hasta, Tarifa tipo) throws ValidacionException {
+        ejecutarSp("sp_espacios_generar", z.getId(), (short) desde, (short) hasta, tipo.getId(), SALIDA_ENTERO);
+        List<int[]> filas = new ArrayList<>();
+        try (PreparedStatement ps = con.prepareStatement("SELECT espacio_id, numero, tipo_vehiculo_id, "
+                + "CAST(activo AS INT) FROM dbo.ESPACIO WHERE zona_id = ? ORDER BY numero")) {
+            ps.setInt(1, z.getId());
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    filas.add(new int[] {rs.getInt(1), rs.getInt(2), rs.getInt(3), rs.getInt(4)});
+                }
             }
-        });
+        } catch (SQLException e) {
+            throw error(e);
+        }
+        return filas;
+    }
+
+    public synchronized void actualizarEspacio(Espacio e, Tarifa tipo, boolean activo) throws ValidacionException {
+        ejecutarSp("sp_espacio_actualizar", e.getId(), tipo.getId(), activo);
+    }
+
+    public synchronized void eliminarEspacio(Espacio e) throws ValidacionException {
+        ejecutarSp("sp_espacio_eliminar", e.getId());
     }
 
     // ───────────────────────────── TURNOS DE CAJA ─────────────────────────────
 
     public synchronized void guardarTurno(TurnoCaja turno) throws ValidacionException {
-        String sql = "INSERT INTO dbo.TURNO_CAJA (usuario_id, fecha_apertura, estado) "
-                + "VALUES ((SELECT usuario_id FROM dbo.USUARIO WHERE dni = ?), ?, 'ABIERTO')";
-        try (PreparedStatement ps = con.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
-            poner(ps, turno.getEmpleado().getDni(), turno.getFechaApertura());
-            ps.executeUpdate();
-            try (ResultSet rs = ps.getGeneratedKeys()) {
-                if (!rs.next()) {
-                    throw new ValidacionException("No se pudo guardar en la base: SQL Server no devolvió el id del turno.");
+        Object[] r = ejecutarSp("sp_turno_abrir", usuarioId(turno.getEmpleado()), turno.getFechaApertura(),
+                SALIDA_ENTERO);
+        idTurno.put(turno.getId(), (Integer) r[2]);
+    }
+
+    /** Cierra el turno; la base calcula el efectivo del sistema con los pagos en efectivo del turno. */
+    public synchronized double cerrarTurno(TurnoCaja turno, LocalDateTime cierre, double declarado)
+            throws ValidacionException {
+        Object[] r = ejecutarSp("sp_turno_cerrar", turnoId(turno), dinero(declarado), cierre, SALIDA_DINERO,
+                SALIDA_DINERO);
+        return ((BigDecimal) r[3]).doubleValue();
+    }
+
+    // ───────────────────────────── CLIENTES Y TELÉFONOS ─────────────────────────────
+
+    /** Registra el cliente con su primer teléfono y luego los demás (todo o nada). */
+    public synchronized void guardarCliente(final Cliente c) throws ValidacionException {
+        enTransaccion(() -> {
+            List<Telefono> fonos = c.getTelefonos();
+            Object[] r = llamar("sp_cliente_registrar", c.getTipoDocumento(), c.getDni(), c.getNombres(),
+                    c.getApellidoPaterno(), texto(c.getApellidoMaterno()), texto(c.getDireccion()),
+                    c.getDistrito() == null ? Nulo.TEXTO : c.getDistrito().getId(),
+                    texto(c.getTelefono()), c.getCreadoEn(), SALIDA_ENTERO);
+            int id = (Integer) r[9];
+            for (Telefono t : fonos) {
+                if (!t.getNumero().equals(c.getTelefono())) {
+                    llamar("sp_telefono_agregar", id, t.getNumero(), Nulo.TEXTO, false, SALIDA_ENTERO);
                 }
-                idTurno.put(turno.getId(), rs.getInt(1));
+            }
+            idCliente.put(c.getDni(), id);
+        });
+        recargarTelefonos(c);
+    }
+
+    /** Actualiza nombres y dirección y sincroniza los teléfonos (agrega, quita y marca el principal). */
+    public synchronized void actualizarCliente(final Cliente c) throws ValidacionException {
+        final int id = clienteId(c);
+        enTransaccion(() -> {
+            llamar("sp_cliente_actualizar", id, c.getNombres(), c.getApellidoPaterno(), texto(c.getApellidoMaterno()),
+                    texto(c.getDireccion()), c.getDistrito() == null ? Nulo.TEXTO : c.getDistrito().getId());
+            Map<String, Integer> actuales = new HashMap<>();
+            try (PreparedStatement ps = con.prepareStatement(
+                    "SELECT telefono_id, numero FROM dbo.TELEFONO_CLIENTE WHERE cliente_id = ?")) {
+                ps.setInt(1, id);
+                try (ResultSet rs = ps.executeQuery()) {
+                    while (rs.next()) {
+                        actuales.put(rs.getString(2).trim(), rs.getInt(1));
+                    }
+                }
+            }
+            List<String> deseados = new ArrayList<>();
+            for (Telefono t : c.getTelefonos()) {
+                deseados.add(t.getNumero());
+            }
+            for (Map.Entry<String, Integer> e : actuales.entrySet()) {
+                if (!deseados.contains(e.getKey())) {
+                    llamar("sp_telefono_eliminar", e.getValue());
+                }
+            }
+            for (Telefono t : c.getTelefonos()) {
+                if (!actuales.containsKey(t.getNumero())) {
+                    llamar("sp_telefono_agregar", id, t.getNumero(), Nulo.TEXTO, t.esPrincipal(), SALIDA_ENTERO);
+                } else if (t.esPrincipal()) {
+                    llamar("sp_telefono_marcar_principal", actuales.get(t.getNumero()));
+                }
+            }
+        });
+        recargarTelefonos(c);
+    }
+
+    public synchronized void eliminarCliente(Cliente c) throws ValidacionException {
+        ejecutarSp("sp_cliente_eliminar", clienteId(c));
+        idCliente.remove(c.getDni());
+    }
+
+    /** Vuelve a leer los teléfonos del cliente (con sus id y cuál es el principal). */
+    private void recargarTelefonos(Cliente c) throws ValidacionException {
+        List<Telefono> lista = new ArrayList<>();
+        try (PreparedStatement ps = con.prepareStatement("SELECT telefono_id, numero, tipo, es_principal "
+                + "FROM dbo.TELEFONO_CLIENTE WHERE cliente_id = ? ORDER BY es_principal DESC, telefono_id")) {
+            ps.setInt(1, clienteId(c));
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    lista.add(new Telefono(rs.getInt(1), rs.getString(2), rs.getString(3), rs.getBoolean(4)));
+                }
             }
         } catch (SQLException e) {
             throw error(e);
         }
+        c.setTelefonos(lista);
     }
 
-    public synchronized void cerrarTurno(TurnoCaja turno, LocalDateTime cierre, double declarado, double sistema)
-            throws ValidacionException {
-        int filas = ejecutar("UPDATE dbo.TURNO_CAJA SET fecha_cierre = ?, efectivo_sistema = ?, efectivo_declarado = ?, "
-                + "diferencia = ?, estado = 'CERRADO' WHERE turno_id = ? AND estado = 'ABIERTO'",
-                cierre, dinero(sistema), dinero(declarado), dinero(Dinero.redondear(declarado - sistema)),
-                turnoId(turno));
-        if (filas != 1) {
-            throw new ValidacionException("No se pudo guardar en la base: el turno ya estaba cerrado.");
+    // ───────────────────────────── ENTRADA, COBRO, ANULACIÓN ─────────────────────────────
+
+    /**
+     * Entrada con sp_checkin: registra o corrige el vehículo, crea el ticket con su espacio y, si es mensual,
+     * el alquiler mensual con el precio y el descuento pactados. Devuelve el código TK-AAAA-NNNNNN.
+     */
+    public synchronized String registrarEntrada(String placa, Modelo modelo, Cliente cliente, Espacio espacio,
+                                                TurnoCaja turno, TipoAlquiler tipo, int meses, double porcentaje,
+                                                LocalDateTime entrada) throws ValidacionException {
+        if (espacio == null) {
+            throw new ValidacionException("Elige el espacio donde se estacionará el vehículo.");
         }
-    }
-
-    // ───────────────────────────── CLIENTES ─────────────────────────────
-
-    public synchronized void guardarCliente(Cliente c) throws ValidacionException {
-        ejecutar("INSERT INTO dbo.CLIENTE (numero_documento, nombre_completo, telefono, fecha_registro) VALUES (?, ?, ?, ?)",
-                c.getDni(), c.getNombreCompleto(), telefono(c), c.getCreadoEn());
-    }
-
-    public synchronized void actualizarCliente(Cliente c) throws ValidacionException {
-        ejecutar("UPDATE dbo.CLIENTE SET nombre_completo = ?, telefono = ? WHERE numero_documento = ?",
-                c.getNombreCompleto(), telefono(c), c.getDni());
-    }
-
-    public synchronized void eliminarCliente(Cliente c) throws ValidacionException {
-        ejecutar("DELETE FROM dbo.CLIENTE WHERE numero_documento = ?", c.getDni());
-    }
-
-    // ───────────────────────────── TICKETS (ALQUILER) ─────────────────────────────
-
-    /** Entrada: registra el vehículo (si es nuevo) y el ticket EN_CURSO, todo junto. */
-    public synchronized void guardarTicket(final Alquiler a, TurnoCaja turno) throws ValidacionException {
-        if (turno == null) {
-            throw new ValidacionException("El empleado no tiene un turno abierto.");
-        }
-        final int turnoId = turnoId(turno);
-        enTransaccion(new Trabajo() {
-            @Override
-            public void hacer() throws SQLException {
-                actualizar("IF NOT EXISTS (SELECT 1 FROM dbo.VEHICULO WHERE placa = ?) "
-                        + "INSERT INTO dbo.VEHICULO (placa, fecha_registro) VALUES (?, ?)",
-                        a.getPlaca(), a.getPlaca(), a.getHoraEntrada());
-                boolean mensual = a instanceof AlquilerMensual;
-                actualizar("INSERT INTO dbo.TICKET (codigo_ticket, placa, tarifa_id, turno_entrada_id, cliente_id, "
-                        + "modelo_id, tipo_alquiler, fecha_entrada, fecha_inicio, fecha_fin, descuento, estado) "
-                        + "VALUES (?, ?, ?, ?, (SELECT cliente_id FROM dbo.CLIENTE WHERE numero_documento = ?), "
-                        + "?, ?, ?, ?, ?, ?, 'EN_CURSO')",
-                        a.getCodigoBarras(), a.getPlaca(), a.getTarifa().getId(), turnoId, a.getCliente().getDni(),
-                        a.getModelo() == null ? Nulo.ENTERO : a.getModelo().getId(),
-                        a.getTipoAlquiler().name(), a.getHoraEntrada(),
-                        mensual ? ((AlquilerMensual) a).getFechaInicio() : Nulo.FECHA,
-                        mensual ? ((AlquilerMensual) a).getFechaFin() : Nulo.FECHA,
-                        dinero(Math.max(0, a.calcularDescuento(a.getHoraEntrada()))));
-            }
-        });
+        Object[] r = ejecutarSp("sp_checkin", placa, modelo.getId(), clienteId(cliente), espacio.getId(),
+                turnoId(turno), tipo.name(), (short) meses, dinero(porcentaje), Nulo.TEXTO, entrada,
+                SALIDA_ENTERO, SALIDA_TEXTO);
+        String codigo = ((String) r[11]).trim();
+        idTicket.put(codigo, (Integer) r[10]);
+        return codigo;
     }
 
     /**
-     * Cobro: en una sola transacción marca el ticket como PAGADO, crea el PAGO (con su nota de
-     * venta NV01-000001 correlativa) y la VENTA. Si una parte falla, no queda nada a medias.
+     * Cobro con sp_cobrar: la base vuelve a calcular el monto (fn_calcular_monto) y rechaza el cobro si
+     * no coincide con el de Java. Devuelve el código interno de cobro NV01-NNNNNN.
      */
-    public synchronized void registrarCobro(final Pago pago, final Venta venta, final LocalDateTime salida,
-                                            double recibido) throws ValidacionException {
-        final Alquiler ticket = pago.getTicket();
-        final int turnoId = turnoId(pago.getTurno());
-        final Integer metodoId = metodoId(pago.getMetodoPago());
-        final BigDecimal total = dinero(pago.getMontoTotal());
-        final BigDecimal descuento = dinero(Math.max(0, ticket.calcularDescuento(salida)));
-        final BigDecimal subtotal = total.add(descuento);
-        BigDecimal rec = pago.getMetodoPago() == MetodoPago.EFECTIVO ? dinero(recibido) : total;
-        final BigDecimal montoRecibido = rec.compareTo(total) < 0 ? total : rec;
-        final BigDecimal vuelto = montoRecibido.subtract(total);
-        enTransaccion(new Trabajo() {
-            @Override
-            public void hacer() throws SQLException, ValidacionException {
-                int filas = actualizar("UPDATE dbo.TICKET SET estado = 'PAGADO', fecha_salida = ?, descuento = ? "
-                        + "WHERE codigo_ticket = ? AND estado = 'EN_CURSO'", salida, descuento, ticket.getCodigoBarras());
-                if (filas != 1) {
-                    throw new ValidacionException("No se pudo guardar en la base: el ticket "
-                            + ticket.getCodigoBarras() + " ya no está EN_CURSO.");
-                }
-                actualizar("SET NOCOUNT ON; "
-                        + "DECLARE @t INT = (SELECT ticket_id FROM dbo.TICKET WHERE codigo_ticket = ?); "
-                        + "DECLARE @c INT = (SELECT cliente_id FROM dbo.CLIENTE WHERE numero_documento = ?); "
-                        + "DECLARE @n INT = ISNULL((SELECT MAX(CAST(SUBSTRING(numero_comprobante, 6, 6) AS INT)) "
-                        + "FROM dbo.PAGO WITH (UPDLOCK, HOLDLOCK)), 0) + 1; "
-                        + "INSERT INTO dbo.PAGO (ticket_id, turno_id, metodo_pago_id, numero_comprobante, cliente_id, "
-                        + "monto_total, monto_recibido, vuelto, fecha_pago) "
-                        + "VALUES (@t, ?, ?, 'NV01-' + RIGHT('000000' + CAST(@n AS VARCHAR(6)), 6), @c, ?, ?, ?, ?); "
-                        + "INSERT INTO dbo.VENTA (cliente_id, ticket_id, pago_id, fecha, subtotal, descuento, total) "
-                        + "VALUES (@c, @t, SCOPE_IDENTITY(), ?, ?, ?, ?);",
-                        ticket.getCodigoBarras(), venta.getCliente().getDni(),
-                        turnoId, metodoId, total, montoRecibido, vuelto, pago.getCreadoEn(),
-                        venta.getFecha(), subtotal, descuento, total);
-            }
-        });
+    public synchronized String registrarCobro(Pago pago, LocalDateTime salida, double recibido)
+            throws ValidacionException {
+        Object[] r = ejecutarSp("sp_cobrar", ticketId(pago.getTicket()), turnoId(pago.getTurno()),
+                metodoId(pago.getMetodoPago()),
+                pago.getMetodoPago() == MetodoPago.EFECTIVO ? dinero(recibido) : Nulo.DINERO,
+                dinero(pago.getMontoTotal()), salida, SALIDA_ENTERO, SALIDA_TEXTO, SALIDA_DINERO, SALIDA_DINERO);
+        return ((String) r[7]).trim();
     }
 
-    /** Anulación: cambia el estado y deja el registro en ANULACION (quién y por qué). */
-    public synchronized void anularTicket(final Alquiler a, final Usuario admin) throws ValidacionException {
-        enTransaccion(new Trabajo() {
-            @Override
-            public void hacer() throws SQLException, ValidacionException {
-                int filas = actualizar("UPDATE dbo.TICKET SET estado = 'ANULADO' "
-                        + "WHERE codigo_ticket = ? AND estado <> 'ANULADO'", a.getCodigoBarras());
-                if (filas != 1) {
-                    throw new ValidacionException("No se pudo guardar en la base: el ticket ya estaba anulado.");
-                }
-                actualizar("INSERT INTO dbo.ANULACION (ticket_id, usuario_id, motivo) VALUES ("
-                        + "(SELECT ticket_id FROM dbo.TICKET WHERE codigo_ticket = ?), "
-                        + "(SELECT usuario_id FROM dbo.USUARIO WHERE dni = ?), ?)",
-                        a.getCodigoBarras(), admin.getDni(), "Anulado por el administrador");
-            }
-        });
+    /** Anulación con sp_anular_ticket (solo administrador): queda quién y por qué. */
+    public synchronized void anularTicket(Alquiler a, Usuario admin, String motivo) throws ValidacionException {
+        ejecutarSp("sp_anular_ticket", ticketId(a), usuarioId(admin), motivo, Nulo.FECHA);
     }
-
-    // ───────────────────────────── PAGOS ─────────────────────────────
 
     /** Corrige el método de pago; el trigger TR_PAGO_auditoria_metodo guarda el cambio con quién y por qué. */
     public synchronized void cambiarMetodoPago(Pago p, MetodoPago nuevo, Usuario quien) throws ValidacionException {
-        ejecutar("SET NOCOUNT ON; "
-                + "DECLARE @u INT = (SELECT usuario_id FROM dbo.USUARIO WHERE dni = ?); "
-                + "EXEC sp_set_session_context N'usuario_id', @u; "
-                + "EXEC sp_set_session_context N'motivo', N'Corrección del método de pago'; "
-                + "UPDATE dbo.PAGO SET metodo_pago_id = ? "
-                + "WHERE ticket_id = (SELECT ticket_id FROM dbo.TICKET WHERE codigo_ticket = ?); "
-                + "EXEC sp_set_session_context N'usuario_id', NULL; "
-                + "EXEC sp_set_session_context N'motivo', NULL;",
-                quien.getDni(), metodoId(nuevo), p.getTicket().getCodigoBarras());
+        int pagoId;
+        try (PreparedStatement ps = con.prepareStatement("SELECT pago_id FROM dbo.PAGO WHERE ticket_id = ?")) {
+            ps.setInt(1, ticketId(p.getTicket()));
+            try (ResultSet rs = ps.executeQuery()) {
+                if (!rs.next()) {
+                    throw new ValidacionException("El pago no existe en la base.");
+                }
+                pagoId = rs.getInt(1);
+            }
+        } catch (SQLException e) {
+            throw error(e);
+        }
+        ejecutarSp("sp_pago_cambiar_metodo", pagoId, metodoId(nuevo), usuarioId(quien), "Corrección del método de pago");
     }
 
     // ───────────────────────────── AYUDANTES ─────────────────────────────
 
-    /** Valor nulo con su tipo SQL (setNull necesita saber el tipo). */
-    private enum Nulo {
-        ENTERO(Types.INTEGER), FECHA(Types.TIMESTAMP);
-
-        final int tipo;
-
-        Nulo(int tipo) {
-            this.tipo = tipo;
-        }
-    }
-
-    private int ejecutar(String sql, Object... parametros) throws ValidacionException {
+    /** Llama a un procedimiento fuera de una transacción de Java. */
+    private Object[] ejecutarSp(String sp, Object... parametros) throws ValidacionException {
         try {
-            return actualizar(sql, parametros);
+            return llamar(sp, parametros);
         } catch (SQLException e) {
             throw error(e);
         }
     }
 
-    private int actualizar(String sql, Object... parametros) throws SQLException {
-        try (PreparedStatement ps = con.prepareStatement(sql)) {
-            poner(ps, parametros);
-            return ps.executeUpdate();
+    /**
+     * {call dbo.sp(?, ?, ...)}: los parámetros {@link Salida} se registran como OUTPUT.
+     * Devuelve un arreglo con los valores de salida en la misma posición (los de entrada quedan en null).
+     */
+    private Object[] llamar(String sp, Object... parametros) throws SQLException {
+        StringBuilder sql = new StringBuilder("{call dbo.").append(sp).append("(");
+        for (int i = 0; i < parametros.length; i++) {
+            sql.append(i == 0 ? "?" : ", ?");
         }
-    }
-
-    /** INSERT con el id que ya eligió la app (las tablas usan IDENTITY). */
-    private void conIdentidad(String tabla, String insert, Object... parametros) throws ValidacionException {
-        try {
-            actualizar("SET NOCOUNT ON; SET IDENTITY_INSERT dbo." + tabla + " ON; " + insert
-                    + "; SET IDENTITY_INSERT dbo." + tabla + " OFF;", parametros);
-        } catch (SQLException e) {
-            try (Statement st = con.createStatement()) {
-                st.execute("SET IDENTITY_INSERT dbo." + tabla + " OFF");
-            } catch (SQLException ignorada) {
-                // ya estaba apagado
+        sql.append(")}");
+        try (CallableStatement cs = con.prepareCall(sql.toString())) {
+            for (int i = 0; i < parametros.length; i++) {
+                Object p = parametros[i];
+                if (p instanceof Salida) {
+                    if (((Salida) p).tipo == Types.DECIMAL) {
+                        cs.registerOutParameter(i + 1, Types.DECIMAL, 2);
+                    } else {
+                        cs.registerOutParameter(i + 1, ((Salida) p).tipo);
+                    }
+                } else {
+                    poner(cs, i + 1, p);
+                }
             }
-            throw error(e);
+            cs.execute();
+            Object[] salida = new Object[parametros.length];
+            for (int i = 0; i < parametros.length; i++) {
+                if (parametros[i] instanceof Salida) {
+                    salida[i] = cs.getObject(i + 1);
+                }
+            }
+            return salida;
         }
     }
 
@@ -497,18 +598,15 @@ public class PersistenciaSQL {
         }
     }
 
-    private static void poner(PreparedStatement ps, Object... parametros) throws SQLException {
-        for (int i = 0; i < parametros.length; i++) {
-            Object p = parametros[i];
-            if (p instanceof Nulo) {
-                ps.setNull(i + 1, ((Nulo) p).tipo);
-            } else if (p == null) {
-                ps.setNull(i + 1, Types.VARCHAR);
-            } else if (p instanceof LocalDateTime) {
-                ps.setTimestamp(i + 1, Timestamp.valueOf((LocalDateTime) p));
-            } else {
-                ps.setObject(i + 1, p);
-            }
+    private static void poner(PreparedStatement ps, int i, Object p) throws SQLException {
+        if (p instanceof Nulo) {
+            ps.setNull(i, ((Nulo) p).tipo);
+        } else if (p == null) {
+            ps.setNull(i, Types.VARCHAR);
+        } else if (p instanceof LocalDateTime) {
+            ps.setTimestamp(i, Timestamp.valueOf((LocalDateTime) p));
+        } else {
+            ps.setObject(i, p);
         }
     }
 
@@ -516,6 +614,31 @@ public class PersistenciaSQL {
         Integer id = idTurno.get(turno.getId());
         if (id == null) {
             throw new ValidacionException("No se pudo guardar en la base: el turno no está registrado en SQL Server.");
+        }
+        return id;
+    }
+
+    private int usuarioId(Usuario u) throws ValidacionException {
+        Integer id = idUsuario.get(u.getDni());
+        if (id == null) {
+            throw new ValidacionException("No se pudo guardar en la base: el usuario " + u.getDni() + " no está en SQL Server.");
+        }
+        return id;
+    }
+
+    private int clienteId(Cliente c) throws ValidacionException {
+        Integer id = idCliente.get(c.getDni());
+        if (id == null) {
+            throw new ValidacionException("No se pudo guardar en la base: el cliente " + c.getDni() + " no está en SQL Server.");
+        }
+        return id;
+    }
+
+    private int ticketId(Alquiler a) throws ValidacionException {
+        Integer id = idTicket.get(a.getCodigoBarras());
+        if (id == null) {
+            throw new ValidacionException("No se pudo guardar en la base: el ticket " + a.getCodigoBarras()
+                    + " no está en SQL Server.");
         }
         return id;
     }
@@ -528,9 +651,9 @@ public class PersistenciaSQL {
         return id;
     }
 
-    private static String telefono(Cliente c) {
-        String t = c.getTelefono();
-        return t == null || t.trim().isEmpty() ? null : t.trim();
+    /** Texto vacío → NULL en la base. */
+    private static Object texto(String t) {
+        return t == null || t.trim().isEmpty() ? Nulo.TEXTO : t.trim();
     }
 
     private static BigDecimal dinero(double monto) {
@@ -542,7 +665,18 @@ public class PersistenciaSQL {
         return t == null ? null : t.toLocalDateTime();
     }
 
+    /**
+     * Los procedimientos lanzan sus reglas con THROW 50000-50999: ese mensaje ya está en español y se
+     * muestra tal cual. Error 229 = permiso denegado. Cualquier otro error se muestra con su detalle.
+     */
     private static ValidacionException error(SQLException e) {
+        int n = e.getErrorCode();
+        if (n >= 50000 && n <= 50999) {
+            return new ValidacionException(e.getMessage());
+        }
+        if (n == 229) {
+            return new ValidacionException("SQL Server negó el permiso para esta operación: " + e.getMessage());
+        }
         return new ValidacionException("No se pudo guardar en la base: " + e.getMessage());
     }
 }

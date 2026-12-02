@@ -160,8 +160,9 @@ public class CheckoutServicio {
 
             Pago pago = new Pago(ticket, turno, tarifa.getTarifaTotal(), metodo, horaSalida);
             if (bd.getSql() != null) {
-                // Ticket PAGADO + PAGO (nota de venta NV01) + VENTA, en una sola transacciÃ³n.
-                bd.getSql().registrarCobro(pago, new Venta(ticket.getCliente(), ticket, pago), horaSalida, recibido);
+                // sp_cobrar: ticket PAGADO + PAGO con su código interno NV01, en una sola transacción.
+                // La base vuelve a calcular el monto y rechaza el cobro si no coincide con el de Java.
+                pago.setNumeroComprobante(bd.getSql().registrarCobro(pago, horaSalida, recibido));
             }
             bd.insertarPago(pago);
             ventas.registrar(ticket, pago);

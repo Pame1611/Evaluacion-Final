@@ -92,6 +92,7 @@ GRANT EXECUTE ON dbo.sp_telefono_marcar_principal TO rol_cajero;
 GRANT EXECUTE ON dbo.sp_vehiculo_registrar        TO rol_cajero;
 GRANT EXECUTE ON dbo.sp_checkin                   TO rol_cajero;
 GRANT EXECUTE ON dbo.sp_cobrar                    TO rol_cajero;
+GRANT EXECUTE ON dbo.sp_pago_cambiar_metodo       TO rol_cajero;   -- el SP solo le deja corregir su turno abierto
 -- El cajero NO recibe permiso sobre USUARIO (contraseñas cifradas), TICKET/PAGO directos ni auditorías:
 -- sin GRANT no hay acceso. (No se usa DENY de lectura para no bloquear a otros roles.)
 GO
