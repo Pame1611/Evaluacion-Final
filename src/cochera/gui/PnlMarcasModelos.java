@@ -33,8 +33,8 @@ public class PnlMarcasModelos extends javax.swing.JPanel implements Refrescable 
         modeloModelos = new ModeloTabla<Modelo>()
                 .columna("ID", Modelo::getId)
                 .columna("Modelo", Modelo::getNombre)
-                .columna("Tipo de vehículo", m -> m.getTipoVehiculo() == null ? "(lo elige el empleado)"
-                        : m.getTipoVehiculo().getTipoVehiculo());
+                .columna("Tipo de vehículo", m -> m.getTipoVehiculo() == null ? "-"
+                        : m.getTipoVehiculo().getTipoVehiculo() + (m.esGenerico() ? " (genérico)" : ""));
         tblModelos.setModel(modeloModelos);
         Estilo.tabla(tblModelos);
         Estilo.anchos(tblModelos, 40, 160, 220);
@@ -299,7 +299,7 @@ public class PnlMarcasModelos extends javax.swing.JPanel implements Refrescable 
 
         lblNota.setFont(new java.awt.Font("Segoe UI", 0, 12)); // NOI18N
         lblNota.setForeground(new java.awt.Color(113, 113, 122));
-        lblNota.setText("<html><body style=\"width:215px\">Cada marca tiene un modelo \"Desconocido\" para cuando no se conoce el modelo. No se puede eliminar una marca o un modelo que ya se usó en un alquiler (llave foránea).</body></html>");
+        lblNota.setText("<html><body style=\"width:215px\">Todo modelo tiene su tipo de vehículo. Si no se conoce la marca se usa \"Desconocido\", que tiene un modelo \"Genérico\" por cada tipo. No se puede eliminar una marca o un modelo que ya se usó en un alquiler (llave foránea).</body></html>");
         gridBagConstraints = new java.awt.GridBagConstraints();
         gridBagConstraints.gridx = 0;
         gridBagConstraints.gridy = 13;

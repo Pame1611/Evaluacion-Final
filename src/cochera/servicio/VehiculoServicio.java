@@ -28,27 +28,32 @@ public class VehiculoServicio {
         return bd.listarMarcas();
     }
 
-    /** Modelos de la marca para el segundo combo ("Desconocido" primero). */
+    /** Modelos de la marca para el segundo combo (en orden alfabético). */
     public List<Modelo> modelosDe(Marca marca) {
         return bd.modelosDeMarca(marca);
     }
 
-    /** Modelo por defecto: marca y modelo "Desconocido". */
-    public Modelo modeloDesconocido() {
-        Marca desconocida = bd.buscarMarcaPorNombre(Marca.DESCONOCIDO);
-        return desconocida == null ? null : bd.modelosDeMarca(desconocida).get(0);
+    /** Modelo "Genérico" del tipo (marca Desconocido): se usa cuando no se conoce la marca. */
+    public Modelo modeloGenerico(Tarifa tipo) {
+        return bd.buscarModeloGenerico(tipo);
     }
 
-    /** Agrega una marca nueva junto con su modelo "Desconocido". */
+    /** Compatibilidad: modelo genérico de Auto (o del primer tipo). */
+    public Modelo modeloDesconocido() {
+        Tarifa auto = bd.buscarTarifa(6);
+        if (auto == null && !bd.listarTarifas().isEmpty()) {
+            auto = bd.listarTarifas().get(0);
+        }
+        return auto == null ? null : bd.buscarModeloGenerico(auto);
+    }
+
+    /** Agrega una marca nueva (sus modelos se agregan aparte, cada uno con su tipo). */
     public Marca agregarMarca(String nombre) throws CocheraException {
         auth.requerirAdmin();
         if (Texto.vacio(nombre)) {
             throw new ValidacionException("Escribe el nombre de la marca.");
         }
-        Marca marca = new Marca(bd.siguienteIdMarca(), nombre);
-        bd.insertarMarca(marca);
-        bd.insertarModelo(new Modelo(bd.siguienteIdModelo(), Marca.DESCONOCIDO, marca, null));
-        return marca;
+        return bd.crearMarca(nombre);
     }
 
     /** Agrega un modelo a una marca; todo modelo conocido debe tener su tipo de vehículo. */
@@ -63,9 +68,10 @@ public class VehiculoServicio {
         if (tipo == null) {
             throw new ValidacionException("Selecciona el tipo de vehículo del modelo.");
         }
-        Modelo modelo = new Modelo(bd.siguienteIdModelo(), nombre, marca, tipo);
-        bd.insertarModelo(modelo);
-        return modelo;
+        if (marca.esDesconocida()) {
+            throw new ValidacionException("La marca \"Desconocido\" solo tiene modelos genéricos (uno por tipo).");
+        }
+        return bd.crearModelo(marca, nombre, tipo);
     }
 
     public void eliminarModelo(Modelo modelo) throws CocheraException {
@@ -74,7 +80,7 @@ public class VehiculoServicio {
             throw new ValidacionException("Selecciona un modelo.");
         }
         if (modelo.esDesconocido()) {
-            throw new ValidacionException("El modelo \"Desconocido\" no se puede eliminar.");
+            throw new ValidacionException("Los modelos \"Genérico\" no se pueden eliminar.");
         }
         bd.eliminarModelo(modelo);
     }
@@ -102,13 +108,9 @@ public class VehiculoServicio {
         if (Texto.vacio(nombre)) {
             throw new ValidacionException("Escribe el nombre del tipo de vehículo.");
         }
-        Tarifa nueva;
-        try {
-            nueva = new Tarifa(bd.siguienteIdTarifa(), nombre.trim(), costoBase, sobrecargoHora, tarifaMensual);
-        } catch (IllegalArgumentException e) {
-            throw new ValidacionException(e.getMessage());
+        if (costoBase < 0 || sobrecargoHora < 0 || tarifaMensual < 0) {
+            throw new ValidacionException("Los precios no pueden ser negativos.");
         }
-        bd.insertarTarifa(nueva);
-        return nueva;
+        return bd.crearTipoVehiculo(nombre, costoBase, sobrecargoHora, tarifaMensual);   // crea también su "Genérico"
     }
 }

@@ -32,11 +32,19 @@ public class Alquiler {
     private final Cliente cliente;
     private final Usuario empleado;
     private final Modelo modelo;
+    private final Espacio espacio;
     private LocalDateTime horaSalida;
     private EstadoTicket estado;
 
     public Alquiler(String placa, Tarifa tarifa, LocalDateTime horaEntrada, String codigoBarras,
                     Cliente cliente, Usuario empleado, Modelo modelo) {
+        this(placa, tarifa, horaEntrada, codigoBarras, cliente, empleado, modelo, null);
+    }
+
+    /** Con el espacio que ocupa el vehículo (TICKET.espacio_id). */
+    public Alquiler(String placa, Tarifa tarifa, LocalDateTime horaEntrada, String codigoBarras,
+                    Cliente cliente, Usuario empleado, Modelo modelo, Espacio espacio) {
+        this.espacio = espacio;
         this.id = UUID.randomUUID().toString();
         this.placa = placa;
         this.tarifa = tarifa;
@@ -164,6 +172,16 @@ public class Alquiler {
     /** Modelo del vehículo (llave foránea modelo_id); el alquiler guarda un solo ModeloID y la placa. */
     public Modelo getModelo() {
         return modelo;
+    }
+
+    /** Espacio que ocupa (puede ser null en alquileres antiguos o pruebas en memoria). */
+    public Espacio getEspacio() {
+        return espacio;
+    }
+
+    /** "A-07" o "-" si no tiene espacio. */
+    public String getCodigoEspacio() {
+        return espacio == null ? "-" : espacio.getCodigo();
     }
 
     /** "Toyota Yaris" o "Desconocido". */

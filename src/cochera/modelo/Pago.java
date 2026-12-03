@@ -16,6 +16,16 @@ public class Pago {
     private final double montoTotal;
     private final LocalDateTime creadoEn;
     private MetodoPago metodoPago;
+    private String numeroComprobante = "";
+
+    /** Código interno de cobro (NV01-000001) que asigna SQL Server; "" en modo memoria. */
+    public String getNumeroComprobante() {
+        return numeroComprobante;
+    }
+
+    public void setNumeroComprobante(String numero) {
+        this.numeroComprobante = numero == null ? "" : numero.trim();
+    }
 
     public Pago(Alquiler ticket, TurnoCaja turno, double montoTotal, MetodoPago metodoPago, LocalDateTime creadoEn) {
         this.id = UUID.randomUUID().toString();

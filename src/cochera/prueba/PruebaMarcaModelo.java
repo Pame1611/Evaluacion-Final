@@ -31,8 +31,10 @@ public class PruebaMarcaModelo {
         for (Modelo m : modelosToyota) {
             soloToyota &= m.getMarca() == toyota;
         }
-        v.verdadero(soloToyota && modelosToyota.size() == 5, "Al elegir Toyota solo aparecen sus 5 modelos");
-        v.verdadero(modelosToyota.get(0).esDesconocido(), "Cada marca ofrece primero el modelo \"Desconocido\"");
+        v.verdadero(soloToyota && modelosToyota.size() == 4, "Al elegir Toyota solo aparecen sus 4 modelos");
+        Marca desconocida = ctx.getBaseDatos().buscarMarcaPorNombre(Marca.DESCONOCIDO);
+        v.verdadero(veh.modelosDe(desconocida).size() == ctx.getBaseDatos().listarTarifas().size(),
+                "La marca \"Desconocido\" tiene un modelo \"Genérico\" por cada tipo de vehículo");
         Modelo hilux = null;
         for (Modelo m : modelosToyota) {
             if (m.getNombre().equals("Hilux")) {
@@ -50,8 +52,9 @@ public class PruebaMarcaModelo {
                 "Sin tipo elegido se usa el tipo del modelo (Camioneta)");
         v.verdadero(conModelo.getDescripcionVehiculo().equals("Toyota Hilux"), "El ticket muestra \"Toyota Hilux\"");
         Alquiler sinModelo = ctx.getCheckin().registrarEntrada("45678912", "", "DSC222", 0, 6);
-        v.verdadero(sinModelo.getModelo().esDesconocido() && sinModelo.getDescripcionVehiculo().equals("Desconocido"),
-                "Sin marca ni modelo queda \"Desconocido\"");
+        v.verdadero(sinModelo.getModelo().esGenerico() && sinModelo.getDescripcionVehiculo().equals("Desconocido")
+                        && sinModelo.getTarifa().getId() == 6,
+                "Sin marca ni modelo se usa el modelo \"Genérico\" del tipo elegido (Auto)");
         v.lanza(ValidacionException.class, () -> ctx.getCheckin().registrarEntrada("45678912", "", "DSC333", 0, 0),
                 "Con modelo Desconocido el tipo de vehiculo es obligatorio");
         v.lanza(AccesoDenegadoException.class, () -> veh.agregarMarca("Suzuki"), "El cajero no agrega marcas");
@@ -60,8 +63,7 @@ public class PruebaMarcaModelo {
         System.out.println("=== Mantenimiento del administrador ===");
         ctx.getAuth().validarAcceso(DatosIniciales.DNI_ADMIN, DatosIniciales.CLAVE_DEMO_ADMIN);
         Marca suzuki = veh.agregarMarca("Suzuki");
-        v.verdadero(veh.modelosDe(suzuki).size() == 1 && veh.modelosDe(suzuki).get(0).esDesconocido(),
-                "Una marca nueva nace con su modelo \"Desconocido\"");
+        v.verdadero(veh.modelosDe(suzuki).isEmpty(), "Una marca nueva nace sin modelos (cada modelo necesita su tipo)");
         v.lanza(ValidacionException.class, () -> veh.agregarMarca("toyota"), "No se repite una marca");
         Tarifa auto = ctx.getBaseDatos().buscarTarifa(6);
         Modelo swift = veh.agregarModelo(suzuki, "Swift", auto);
@@ -74,7 +76,7 @@ public class PruebaMarcaModelo {
         v.lanza(ValidacionException.class, () -> veh.eliminarMarca(toyota),
                 "No se elimina una marca con modelos usados");
         veh.eliminarModelo(swift);
-        v.verdadero(veh.modelosDe(suzuki).size() == 1, "Se elimina un modelo sin alquileres");
+        v.verdadero(veh.modelosDe(suzuki).isEmpty(), "Se elimina un modelo sin alquileres");
         veh.eliminarMarca(suzuki);
         v.verdadero(ctx.getBaseDatos().buscarMarcaPorNombre("Suzuki") == null, "Se elimina una marca sin alquileres");
 
@@ -83,6 +85,8 @@ public class PruebaMarcaModelo {
         Tarifa cuatrimoto = veh.agregarTipoVehiculo("Cuatrimoto", 5.00, 1.00);
         v.verdadero(ctx.getBaseDatos().listarTarifas().size() == antes + 1 && cuatrimoto.getId() == antes + 1,
                 "Tipo nuevo \"Cuatrimoto\" agregado con id " + cuatrimoto.getId());
+        v.verdadero(ctx.getBaseDatos().buscarModeloGenerico(cuatrimoto) != null,
+                "El tipo nuevo nace con su modelo \"Genérico\"");
         v.lanza(ValidacionException.class, () -> veh.agregarTipoVehiculo("Patineta", -1, 1), "Precio negativo rechazado");
         v.lanza(ValidacionException.class, () -> veh.agregarTipoVehiculo("auto", 6, 1), "No se repite un tipo");
 

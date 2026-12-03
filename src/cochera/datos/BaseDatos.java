@@ -4,6 +4,8 @@ import cochera.excepcion.ValidacionException;
 import cochera.modelo.Alquiler;
 import cochera.modelo.AlquilerMensual;
 import cochera.modelo.Cliente;
+import cochera.modelo.Distrito;
+import cochera.modelo.Espacio;
 import cochera.modelo.Marca;
 import cochera.modelo.Modelo;
 import cochera.modelo.Pago;
@@ -12,6 +14,7 @@ import cochera.modelo.TipoAlquiler;
 import cochera.modelo.TurnoCaja;
 import cochera.modelo.Usuario;
 import cochera.modelo.Venta;
+import cochera.modelo.Zona;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -41,6 +44,10 @@ public class BaseDatos {
     private final List<Alquiler> tickets = new CopyOnWriteArrayList<>();
     private final List<Pago> pagos = new CopyOnWriteArrayList<>();
     private final List<Venta> ventas = new CopyOnWriteArrayList<>();
+    private final List<Distrito> distritos = new CopyOnWriteArrayList<>();
+    private final List<Zona> zonas = new CopyOnWriteArrayList<>();
+    private final List<Espacio> espacios = new CopyOnWriteArrayList<>();
+    private volatile String nombreSede = "Cochera Los Ángeles";
     private final Object candado = new Object();
 
     /**
@@ -92,7 +99,7 @@ public class BaseDatos {
 
     // ───────────────────────────── TARIFARIO (tipo_vehiculo) ─────────────────────────────
 
-    /** UNIQUE(nombre): no se repite un tipo de vehículo. */
+    /** UNIQUE(nombre): no se repite un tipo de vehículo. Solo memoria (carga inicial y datos de ejemplo). */
     public void insertarTarifa(Tarifa tarifa) throws ValidacionException {
         synchronized (candado) {
             for (Tarifa t : tarifas) {
@@ -100,11 +107,44 @@ public class BaseDatos {
                     throw new ValidacionException("Ya existe el tipo de vehículo " + t.getTipoVehiculo() + ".");
                 }
             }
-            if (sql != null) {
-                sql.guardarTarifa(tarifa);
-            }
             tarifas.add(tarifa);
             tarifas.sort(Comparator.comparingInt(Tarifa::getId));
+        }
+    }
+
+    /**
+     * Tipo de vehículo NUEVO con su tarifa y su modelo "Genérico" (sp_tipo_vehiculo_agregar).
+     * Con SQL Server el id lo asigna la base; en memoria, el siguiente número.
+     */
+    public Tarifa crearTipoVehiculo(String nombre, double base, double sobrecargo, double mensual)
+            throws ValidacionException {
+        synchronized (candado) {
+            for (Tarifa t : tarifas) {
+                if (t.getTipoVehiculo().equalsIgnoreCase(nombre.trim())) {
+                    throw new ValidacionException("Ya existe el tipo de vehículo " + t.getTipoVehiculo() + ".");
+                }
+            }
+            Tarifa nueva;
+            try {
+                nueva = new Tarifa(siguienteIdTarifa(), nombre.trim(), base, sobrecargo, mensual);
+            } catch (IllegalArgumentException e) {
+                throw new ValidacionException(e.getMessage());
+            }
+            int idGenerico = siguienteIdModelo();
+            if (sql != null) {
+                int[] ids = sql.agregarTipoVehiculo(nombre.trim(), base, sobrecargo, mensual);
+                nueva = new Tarifa(ids[0], nombre.trim(), base, sobrecargo, mensual);
+                idGenerico = ids[1];
+            }
+            tarifas.add(nueva);
+            tarifas.sort(Comparator.comparingInt(Tarifa::getId));
+            Marca desconocida = buscarMarcaPorNombre(Marca.DESCONOCIDO);
+            if (desconocida == null) {
+                desconocida = new Marca(siguienteIdMarca(), Marca.DESCONOCIDO);
+                marcas.add(desconocida);
+            }
+            modelos.add(new Modelo(idGenerico, Modelo.nombreGenerico(nueva), desconocida, nueva));
+            return nueva;
         }
     }
 
@@ -132,17 +172,52 @@ public class BaseDatos {
 
     // ───────────────────────────── MARCA y MODELO ─────────────────────────────
 
-    /** UNIQUE(nombre) en la tabla marca. */
+    /** UNIQUE(nombre) en la tabla marca. Solo memoria (carga inicial y datos de ejemplo). */
     public void insertarMarca(Marca marca) throws ValidacionException {
         synchronized (candado) {
             if (buscarMarcaPorNombre(marca.getNombre()) != null) {
                 throw new ValidacionException("Ya existe la marca " + marca.getNombre() + ".");
             }
-            if (sql != null) {
-                sql.guardarMarca(marca);
-            }
             marcas.add(marca);
         }
+    }
+
+    /** Marca nueva (sp_marca_agregar): el id lo asigna SQL Server si está conectada. */
+    public Marca crearMarca(String nombre) throws ValidacionException {
+        synchronized (candado) {
+            if (buscarMarcaPorNombre(nombre) != null) {
+                throw new ValidacionException("Ya existe la marca " + nombre.trim() + ".");
+            }
+            int id = sql != null ? sql.agregarMarca(nombre.trim()) : siguienteIdMarca();
+            Marca marca = new Marca(id, nombre);
+            marcas.add(marca);
+            return marca;
+        }
+    }
+
+    /** Modelo nuevo con su tipo (sp_modelo_agregar). */
+    public Modelo crearModelo(Marca marca, String nombre, Tarifa tipo) throws ValidacionException {
+        synchronized (candado) {
+            for (Modelo m : modelos) {
+                if (m.getMarca() == marca && m.getNombre().equalsIgnoreCase(nombre.trim())) {
+                    throw new ValidacionException("La marca " + marca + " ya tiene el modelo " + m.getNombre() + ".");
+                }
+            }
+            int id = sql != null ? sql.agregarModelo(marca, nombre.trim(), tipo) : siguienteIdModelo();
+            Modelo modelo = new Modelo(id, nombre, marca, tipo);
+            modelos.add(modelo);
+            return modelo;
+        }
+    }
+
+    /** Modelo "Genérico" del tipo (marca Desconocido), para vehículos de marca desconocida. */
+    public Modelo buscarModeloGenerico(Tarifa tipo) {
+        for (Modelo m : modelos) {
+            if (m.esGenerico() && m.getTipoVehiculo() == tipo) {
+                return m;
+            }
+        }
+        return null;
     }
 
     public Marca buscarMarca(int id) {
@@ -190,9 +265,6 @@ public class BaseDatos {
                     throw new ValidacionException("La marca " + modelo.getMarca() + " ya tiene el modelo " + m.getNombre() + ".");
                 }
             }
-            if (sql != null) {
-                sql.guardarModelo(modelo);
-            }
             modelos.add(modelo);
         }
     }
@@ -206,7 +278,7 @@ public class BaseDatos {
         return null;
     }
 
-    /** Modelos de una marca, con "Desconocido" primero y el resto en orden alfabético. */
+    /** Modelos de una marca en orden alfabético. */
     public List<Modelo> modelosDeMarca(Marca marca) {
         List<Modelo> lista = new ArrayList<>();
         for (Modelo m : modelos) {
@@ -214,8 +286,7 @@ public class BaseDatos {
                 lista.add(m);
             }
         }
-        lista.sort((a, b) -> a.esDesconocido() ? -1 : b.esDesconocido() ? 1
-                : a.getNombre().compareToIgnoreCase(b.getNombre()));
+        lista.sort((a, b) -> a.getNombre().compareToIgnoreCase(b.getNombre()));
         return lista;
     }
 
@@ -376,10 +447,20 @@ public class BaseDatos {
         return registrarTicket(placa, tarifa, horaEntrada, cliente, empleado, modelo, tipo, null);
     }
 
-    /** Igual que el anterior; con la base conectada y el turno dado, tambiÃ©n guarda el ticket en SQL Server. */
+    /** Igual que el anterior, en el primer espacio libre del tipo y por un mes si es mensual. */
     public Alquiler registrarTicket(String placa, Tarifa tarifa, LocalDateTime horaEntrada, Cliente cliente,
                                     Usuario empleado, Modelo modelo, TipoAlquiler tipo, TurnoCaja turno)
             throws ValidacionException {
+        return registrarTicket(placa, tarifa, horaEntrada, cliente, empleado, modelo, tipo, turno, null, 1);
+    }
+
+    /**
+     * Entrada completa. Con SQL Server la registra sp_checkin (que vuelve a validar todo y genera el
+     * código); en memoria se valida aquí. Si no se indica espacio, se usa el primer espacio libre del tipo.
+     */
+    public Alquiler registrarTicket(String placa, Tarifa tarifa, LocalDateTime horaEntrada, Cliente cliente,
+                                    Usuario empleado, Modelo modelo, TipoAlquiler tipo, TurnoCaja turno,
+                                    Espacio espacio, int meses) throws ValidacionException {
         synchronized (candado) {
             Alquiler duplicado = buscarTicketEnCursoPorPlaca(placa);
             if (duplicado != null) {
@@ -392,16 +473,166 @@ public class BaseDatos {
             if (modelo == null || buscarModelo(modelo.getId()) == null) {
                 throw new ValidacionException("El modelo del vehículo no existe.");
             }
-            String codigo = generarCorrelativoTicket(horaEntrada.getYear());
-            Alquiler ticket = tipo == TipoAlquiler.MENSUAL
-                    ? new AlquilerMensual(placa, tarifa, horaEntrada, codigo, cliente, empleado, modelo)
-                    : new Alquiler(placa, tarifa, horaEntrada, codigo, cliente, empleado, modelo);
+            if (espacio == null) {
+                espacio = primerEspacioLibre(tarifa);
+                if (espacio == null && (sql != null || !espacios.isEmpty())) {
+                    throw new ValidacionException("No hay espacios libres para " + tarifa.getTipoVehiculo()
+                            + ". Habilita más espacios en la pestaña Espacios.");
+                }
+            } else {
+                validarEspacioLibre(espacio, tarifa);
+            }
+            String codigo;
             if (sql != null && turno != null) {
-                sql.guardarTicket(ticket, turno);
+                codigo = sql.registrarEntrada(placa, modelo, cliente, espacio, turno, tipo, meses,
+                        AlquilerMensual.DESCUENTO * 100, horaEntrada);
+            } else {
+                codigo = generarCorrelativoTicket(horaEntrada.getYear());
+            }
+            Alquiler ticket;
+            try {
+                ticket = tipo == TipoAlquiler.MENSUAL
+                        ? new AlquilerMensual(placa, tarifa, horaEntrada, codigo, cliente, empleado, modelo, espacio,
+                                meses, tarifa.getTarifaMensual(), AlquilerMensual.DESCUENTO * 100)
+                        : new Alquiler(placa, tarifa, horaEntrada, codigo, cliente, empleado, modelo, espacio);
+            } catch (IllegalArgumentException e) {
+                throw new ValidacionException(e.getMessage());
             }
             tickets.add(ticket);
             return ticket;
         }
+    }
+
+    private void validarEspacioLibre(Espacio espacio, Tarifa tipo) throws ValidacionException {
+        if (!espacio.estaActivo()) {
+            throw new ValidacionException("El espacio " + espacio.getCodigo() + " está desactivado.");
+        }
+        if (espacio.getTipoVehiculo() != tipo) {
+            throw new ValidacionException("El espacio " + espacio.getCodigo() + " es para "
+                    + espacio.getTipoVehiculo().getTipoVehiculo() + ", no para " + tipo.getTipoVehiculo() + ".");
+        }
+        Alquiler ocupante = ticketEnEspacio(espacio);
+        if (ocupante != null) {
+            throw new ValidacionException("El espacio " + espacio.getCodigo() + " ya está ocupado por "
+                    + ocupante.getPlacaFormateada() + ". Elige otro.");
+        }
+    }
+
+    // ───────────────────────────── UBIGEO, ZONAS Y ESPACIOS ─────────────────────────────
+
+    public void insertarDistrito(Distrito d) {
+        distritos.add(d);
+    }
+
+    public List<Distrito> listarDistritos() {
+        return Collections.unmodifiableList(distritos);
+    }
+
+    public Distrito buscarDistrito(String id) {
+        for (Distrito d : distritos) {
+            if (d.getId().equals(id == null ? "" : id.trim())) {
+                return d;
+            }
+        }
+        return null;
+    }
+
+    public String getNombreSede() {
+        return nombreSede;
+    }
+
+    public void setNombreSede(String nombre) {
+        this.nombreSede = nombre;
+    }
+
+    public void insertarZona(Zona z) {
+        zonas.add(z);
+    }
+
+    public List<Zona> listarZonas() {
+        List<Zona> lista = new ArrayList<>(zonas);
+        lista.sort(Comparator.comparing(Zona::getNombre));
+        return lista;
+    }
+
+    public Zona buscarZona(int id) {
+        for (Zona z : zonas) {
+            if (z.getId() == id) {
+                return z;
+            }
+        }
+        return null;
+    }
+
+    public int siguienteIdZona() {
+        int maximo = 0;
+        for (Zona z : zonas) {
+            maximo = Math.max(maximo, z.getId());
+        }
+        return maximo + 1;
+    }
+
+    public void insertarEspacio(Espacio e) {
+        espacios.add(e);
+    }
+
+    public void quitarEspacio(Espacio e) {
+        espacios.remove(e);
+    }
+
+    public Espacio buscarEspacio(int id) {
+        for (Espacio e : espacios) {
+            if (e.getId() == id) {
+                return e;
+            }
+        }
+        return null;
+    }
+
+    public int siguienteIdEspacio() {
+        int maximo = 0;
+        for (Espacio e : espacios) {
+            maximo = Math.max(maximo, e.getId());
+        }
+        return maximo + 1;
+    }
+
+    /** Espacios en orden de zona y número (opcionalmente solo los de una zona). */
+    public List<Espacio> listarEspacios(Zona zona) {
+        List<Espacio> lista = new ArrayList<>();
+        for (Espacio e : espacios) {
+            if (zona == null || e.getZona() == zona) {
+                lista.add(e);
+            }
+        }
+        lista.sort(Comparator.comparing((Espacio e) -> e.getZona().getNombre()).thenComparingInt(Espacio::getNumero));
+        return lista;
+    }
+
+    /** Ticket EN_CURSO que ocupa el espacio, o null si está libre. */
+    public Alquiler ticketEnEspacio(Espacio espacio) {
+        for (Alquiler t : tickets) {
+            if (t.estaEnCurso() && t.getEspacio() == espacio) {
+                return t;
+            }
+        }
+        return null;
+    }
+
+    /** Espacios activos y libres del tipo (equivale a la vista v_espacios_libres). */
+    public List<Espacio> espaciosLibres(Tarifa tipo) {
+        List<Espacio> lista = new ArrayList<>();
+        for (Espacio e : listarEspacios(null)) {
+            if (e.estaActivo() && (tipo == null || e.getTipoVehiculo() == tipo) && ticketEnEspacio(e) == null) {
+                lista.add(e);
+            }
+        }
+        return lista;
+    }
+
+    public Espacio primerEspacioLibre(Tarifa tipo) {
+        List<Espacio> libres = espaciosLibres(tipo);
+        return libres.isEmpty() ? null : libres.get(0);
     }
 
     public Alquiler buscarTicketPorCodigo(String codigo) {

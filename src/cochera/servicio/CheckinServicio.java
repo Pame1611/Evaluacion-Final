@@ -5,10 +5,12 @@ import cochera.excepcion.CocheraException;
 import cochera.excepcion.ValidacionException;
 import cochera.modelo.Alquiler;
 import cochera.modelo.Cliente;
+import cochera.modelo.Espacio;
 import cochera.modelo.Modelo;
 import cochera.modelo.Tarifa;
 import cochera.modelo.TipoAlquiler;
 import cochera.modelo.TurnoCaja;
+import cochera.util.Documento;
 import cochera.util.Placa;
 import cochera.util.Reloj;
 import java.util.List;
@@ -61,8 +63,27 @@ public class CheckinServicio {
      */
     public Alquiler registrarEntrada(String dniCliente, String nombreCliente, String placa, int idModelo,
                                      int idTarifa, TipoAlquiler tipo) throws CocheraException {
+        String[] n = cochera.util.Texto.partirNombre(nombreCliente);
+        return registrarEntrada(Documento.DNI, dniCliente, n[0], n[1], n[2], placa, idModelo, idTarifa, tipo, 0, 1);
+    }
+
+    /**
+     * Entrada completa (pantalla de check-in):
+     *  1. Turno ABIERTO.  2. Placa válida.
+     *  3. Modelo → tipo → tarifa (3FN). Si no se conoce el modelo (idModelo = 0) se usa el modelo
+     *     "Genérico" del tipo elegido (idTarifa).
+     *  4. Cliente por tipo y número de documento; si no existe, se registra con sus nombres y apellidos.
+     *  5. Espacio: el elegido (espacioId) o, con 0, el primer espacio libre del tipo.
+     *  6. Mensual: meses contratados (1 a 12) con el precio y el 10 % de descuento pactados.
+     * Con SQL Server, sp_checkin vuelve a validar todo dentro de una transacción.
+     */
+    public Alquiler registrarEntrada(String tipoDocumento, String numeroDocumento, String nombres,
+                                     String apellidoPaterno, String apellidoMaterno, String placa, int idModelo,
+                                     int idTarifa, TipoAlquiler tipo, int espacioId, int meses)
+            throws CocheraException {
         TurnoCaja turno = turnos.requerirTurnoAbierto(
                 "No tienes un turno abierto. Abre tu turno desde el Inicio antes de registrar entradas.");
+        TipoAlquiler modalidad = tipo == null ? TipoAlquiler.POR_HORA : tipo;
 
         String placaNorm = Placa.normalizar(placa);
         if (placaNorm.isEmpty()) {
@@ -71,23 +92,29 @@ public class CheckinServicio {
         if (placaNorm.length() < 3) {
             throw new ValidacionException("La placa ingresada es demasiado corta.");
         }
-        Modelo modelo = idModelo <= 0 ? vehiculos.modeloDesconocido() : bd.buscarModelo(idModelo);
-        if (modelo == null) {
+        Modelo modelo;
+        if (idModelo > 0) {
+            modelo = bd.buscarModelo(idModelo);
+        } else {
+            if (idTarifa <= 0) {
+                throw new ValidacionException("Selecciona un tipo de vehículo.");
+            }
+            Tarifa elegido = bd.buscarTarifa(idTarifa);
+            if (elegido == null) {
+                throw new ValidacionException("Tipo de vehículo no válido.");
+            }
+            modelo = bd.buscarModeloGenerico(elegido);
+        }
+        if (modelo == null || modelo.getTipoVehiculo() == null) {
             throw new ValidacionException("Modelo de vehículo no válido.");
         }
-        if (idTarifa <= 0 && modelo.getTipoVehiculo() != null) {
-            idTarifa = modelo.getTipoVehiculo().getId();
-        }
-        if (idTarifa <= 0) {
-            throw new ValidacionException("Selecciona un tipo de vehículo.");
-        }
-        Tarifa tarifa = bd.buscarTarifa(idTarifa);
-        if (tarifa == null) {
-            throw new ValidacionException("Tipo de vehículo no válido.");
-        }
+        Tarifa tarifa = modelo.getTipoVehiculo();      // el tipo SIEMPRE sale del modelo
 
-        if (tipo == TipoAlquiler.MENSUAL && !tarifa.ofreceMensual()) {
+        if (modalidad == TipoAlquiler.MENSUAL && !tarifa.ofreceMensual()) {
             throw new ValidacionException("El tipo " + tarifa.getTipoVehiculo() + " no tiene tarifa mensual.");
+        }
+        if (modalidad == TipoAlquiler.MENSUAL && (meses < 1 || meses > 12)) {
+            throw new ValidacionException("Los meses contratados deben estar entre 1 y 12.");
         }
 
         Alquiler duplicado = bd.buscarTicketEnCursoPorPlaca(placaNorm);
@@ -96,8 +123,22 @@ public class CheckinServicio {
                     + "). Realiza la salida primero.");
         }
 
-        Cliente cliente = clientes.obtenerORegistrar(dniCliente, nombreCliente);
+        Espacio espacio = null;
+        if (espacioId > 0) {
+            espacio = bd.buscarEspacio(espacioId);
+            if (espacio == null) {
+                throw new ValidacionException("El espacio elegido no existe.");
+            }
+        }
+
+        Cliente cliente = clientes.obtenerORegistrar(tipoDocumento, numeroDocumento, nombres, apellidoPaterno,
+                apellidoMaterno);
         return bd.registrarTicket(placaNorm, tarifa, reloj.ahora(), cliente, turno.getEmpleado(), modelo,
-                tipo == null ? TipoAlquiler.POR_HORA : tipo, turno);
+                modalidad, turno, espacio, modalidad == TipoAlquiler.MENSUAL ? meses : 1);
+    }
+
+    /** Espacios libres para el tipo de vehículo (combo de la pantalla de entrada). */
+    public List<Espacio> espaciosLibres(Tarifa tipo) {
+        return bd.espaciosLibres(tipo);
     }
 }

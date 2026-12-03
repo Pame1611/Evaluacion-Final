@@ -124,9 +124,17 @@ public class AdminServicio {
         return PaginaResultado.paginar(lista, pagina, TAMANIO_PAGINA);
     }
 
-    /** Anula el ticket; el pago queda como registro histórico. */
+    /** Anula el ticket con un motivo genérico. */
     public void anularTicket(Alquiler ticket) throws CocheraException {
+        anularTicket(ticket, "Anulado por el administrador");
+    }
+
+    /** Anula el ticket; queda quién y por qué (tabla ANULACION) y el pago, como registro histórico. */
+    public void anularTicket(Alquiler ticket, String motivo) throws CocheraException {
         auth.requerirAdmin();
+        if (motivo == null || motivo.trim().length() < 5) {
+            throw new ValidacionException("Escribe el motivo de la anulación (mínimo 5 caracteres).");
+        }
         if (ticket == null) {
             throw new ValidacionException("Ticket no encontrado.");
         }
@@ -134,7 +142,7 @@ public class AdminServicio {
             throw new ValidacionException("El ticket ya estaba anulado.");
         }
         if (bd.getSql() != null) {
-            bd.getSql().anularTicket(ticket, auth.getUsuarioActual());
+            bd.getSql().anularTicket(ticket, auth.getUsuarioActual(), motivo.trim());
         }
         ticket.anular();
     }

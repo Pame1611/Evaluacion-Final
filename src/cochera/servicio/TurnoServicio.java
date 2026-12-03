@@ -79,7 +79,8 @@ public class TurnoServicio {
         LocalDateTime cierre = reloj.ahora();
         double efectivoSistema = obtenerResumenPagos(turno).getEfectivo();
         if (bd.getSql() != null) {
-            bd.getSql().cerrarTurno(turno, cierre, efectivoDeclarado, efectivoSistema);
+            // sp_turno_cerrar calcula el efectivo del sistema con los pagos guardados en la base
+            efectivoSistema = bd.getSql().cerrarTurno(turno, cierre, efectivoDeclarado);
         }
         turno.cerrar(cierre, efectivoDeclarado, efectivoSistema);
         return turno;
