@@ -1,0 +1,184 @@
+classDiagram
+    class Administrador {
+        +desdeBase(String, String, String, LocalDateTime) Administrador
+        +puedeOperarCaja() boolean
+    }
+    Usuario <|-- Administrador
+    class Alquiler {
+        -String id
+        -String placa
+        -LocalDateTime horaEntrada
+        -String codigoBarras
+        -LocalDateTime horaSalida
+        -EstadoTicket estado
+        +minutosHasta(LocalDateTime) long
+        +calcularMonto(LocalDateTime) double
+        +bloquesCompletos(long) long
+        +horasExtra(long) int
+        +montoPorBloques(long, double, double) double
+        +calcularSubtotal(LocalDateTime) double
+        +calcularDescuento(LocalDateTime) double
+        +registrarSalida(LocalDateTime) void
+        +anular() void
+        +estaEnCurso() boolean
+    }
+    class AlquilerMensual {
+        -int mesesContratados
+        -double precioMensual
+        -double porcentajeDescuento
+        +mesesHasta(LocalDateTime) int
+        +mesesCobrados(LocalDateTime) int
+        +calcularSubtotal(LocalDateTime) double
+        +calcularMonto(LocalDateTime) double
+    }
+    Alquiler <|-- AlquilerMensual
+    class Cliente {
+        -String tipoDocumento
+        -String dni
+        -LocalDateTime creadoEn
+        -String nombres
+        -String apellidoPaterno
+        -String apellidoMaterno
+        -String direccion
+        +actualizarDatos(String, String, String, String, Distrito) void
+        +actualizar(String, String) void
+        +sinNombre() boolean
+    }
+    class Distrito {
+        -String id
+        -String nombre
+        -String provincia
+        -String departamento
+    }
+    class Empleado {
+        +desdeBase(String, String, String, LocalDateTime) Empleado
+        +puedeOperarCaja() boolean
+    }
+    Usuario <|-- Empleado
+    class Espacio {
+        -int id
+        -int numero
+        -boolean activo
+        +actualizar(Tarifa, boolean) void
+        +estaActivo() boolean
+        +estaActivoPropio() boolean
+    }
+    class EstadoTicket {
+        <<enumeration>>
+        EN_CURSO
+        PAGADO
+        ANULADO
+    }
+    class EstadoTurno {
+        <<enumeration>>
+        ABIERTO
+        CERRADO
+    }
+    class Marca {
+        -int id
+        -String nombre
+        +esDesconocida() boolean
+    }
+    class MetodoPago {
+        <<enumeration>>
+        EFECTIVO
+        YAPE
+        PLIN
+    }
+    class Modelo {
+        -int id
+        -String nombre
+        +nombreGenerico(Tarifa) String
+        +esGenerico() boolean
+        +esDesconocido() boolean
+    }
+    class Pago {
+        -String id
+        -double montoTotal
+        -LocalDateTime creadoEn
+        -MetodoPago metodoPago
+        -String numeroComprobante
+        +cambiarMetodoPago(MetodoPago) void
+    }
+    class Rol {
+        <<enumeration>>
+        ADMIN
+        EMPLEADO
+    }
+    class Tarifa {
+        -int id
+        -String tipoVehiculo
+        -double costoBase
+        -double sobrecargoHora
+        -double tarifaMensual
+        +actualizarPrecios(double, double) void
+        +actualizarPrecios(double, double, double) void
+        +ofreceMensual() boolean
+    }
+    class Telefono {
+        -int id
+        -String numero
+        -String tipo
+        -boolean principal
+        +tipoDe(String) String
+        +esValido(String) boolean
+        +esPrincipal() boolean
+    }
+    class TipoAlquiler {
+        <<enumeration>>
+        POR_HORA
+        MENSUAL
+    }
+    class TurnoCaja {
+        -String id
+        -LocalDateTime fechaApertura
+        -LocalDateTime fechaCierre
+        -EstadoTurno estado
+        -Double efectivoDeclarado
+        -Double diferenciaCaja
+        +cerrar(LocalDateTime, double, double) void
+        +estaAbierto() boolean
+        +perteneceA(Usuario) boolean
+    }
+    class Usuario {
+        <<abstract>>
+        -String id
+        -String dni
+        -String passwordHash
+        -String nombreCompleto
+        -LocalDateTime creadoEn
+        -boolean activo
+        +puedeOperarCaja() boolean
+        +esAdministrador() boolean
+        +verificarPassword(String) boolean
+        +estaActivo() boolean
+    }
+    class Venta {
+        -String id
+    }
+    class Zona {
+        -int id
+        -String sede
+        -String nombre
+        -String descripcion
+        -boolean activo
+        +actualizar(String, String, boolean) void
+        +estaActiva() boolean
+    }
+    Alquiler --> Tarifa : tarifa
+    Alquiler --> Cliente : cliente
+    Alquiler --> Usuario : empleado
+    Alquiler --> Modelo : modelo
+    Alquiler --> Espacio : espacio
+    Cliente --> Distrito : distrito
+    Cliente *-- Telefono : telefonos
+    Espacio --> Zona : zona
+    Espacio --> Tarifa : tipoVehiculo
+    Modelo --> Marca : marca
+    Modelo --> Tarifa : tipoVehiculo
+    Pago --> Alquiler : ticket
+    Pago --> TurnoCaja : turno
+    TurnoCaja --> Empleado : empleado
+    Venta --> Cliente : cliente
+    Venta --> Alquiler : alquiler
+    Venta --> Pago : pago

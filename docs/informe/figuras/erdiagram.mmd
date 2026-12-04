@@ -1,0 +1,214 @@
+erDiagram
+    ALQUILER_MENSUAL {
+        int ticket_id PK, FK
+        tinyint meses_contratados 
+        decimal precio_mensual 
+        decimal porcentaje_descuento 
+    }
+    ANULACION {
+        int ticket_id PK, FK
+        int usuario_id FK
+        varchar motivo 
+        datetime2 fecha 
+        nvarchar usuario_bd 
+    }
+    AUDITORIA_METODO_PAGO {
+        int auditoria_id PK
+        int pago_id FK
+        int metodo_anterior_id FK
+        int metodo_nuevo_id FK
+        varchar motivo 
+        int usuario_id FK
+        nvarchar usuario_bd 
+        datetime2 fecha 
+    }
+    AUDITORIA_TARIFA {
+        int auditoria_id PK
+        int tarifa_id FK
+        decimal costo_base_anterior 
+        decimal costo_base_nuevo 
+        decimal sobrecargo_anterior 
+        decimal sobrecargo_nuevo 
+        decimal tarifa_mensual_anterior 
+        decimal tarifa_mensual_nuevo 
+        int usuario_id FK
+        nvarchar usuario_bd 
+        datetime2 fecha 
+    }
+    CLIENTE {
+        int cliente_id PK
+        int tipo_documento_id FK
+        varchar numero_documento 
+        varchar nombres 
+        varchar apellido_paterno 
+        varchar apellido_materno 
+        varchar nombre_completo 
+        varchar direccion 
+        char distrito_id FK
+        datetime2 fecha_registro 
+    }
+    DEPARTAMENTO {
+        char departamento_id PK
+        varchar nombre UK
+    }
+    DISTRITO {
+        char distrito_id PK
+        char provincia_id FK
+        varchar nombre 
+    }
+    ESPACIO {
+        int espacio_id PK
+        int zona_id FK
+        smallint numero 
+        int tipo_vehiculo_id FK
+        bit activo 
+    }
+    MARCA {
+        int marca_id PK
+        varchar nombre UK
+    }
+    METODO_PAGO {
+        int metodo_pago_id PK
+        varchar nombre UK
+        bit es_efectivo 
+    }
+    MODELO {
+        int modelo_id PK
+        int marca_id FK
+        varchar nombre 
+        int tipo_vehiculo_id FK
+    }
+    PAGO {
+        int pago_id PK
+        int ticket_id FK, UK
+        int turno_id FK
+        int metodo_pago_id FK
+        char numero_comprobante UK
+        decimal monto_total 
+        decimal monto_recibido 
+        decimal vuelto 
+        datetime2 fecha_pago 
+    }
+    PROVINCIA {
+        char provincia_id PK
+        char departamento_id FK
+        varchar nombre 
+    }
+    ROL {
+        int rol_id PK
+        varchar nombre UK
+        varchar descripcion 
+    }
+    SEDE {
+        int sede_id PK
+        varchar nombre UK
+        varchar direccion 
+        char distrito_id FK
+        bit activo 
+    }
+    TARIFA {
+        int tarifa_id PK
+        int tipo_vehiculo_id FK, UK
+        decimal costo_base_12h 
+        decimal sobrecargo_hora 
+        decimal tarifa_mensual 
+    }
+    TELEFONO_CLIENTE {
+        int telefono_id PK
+        int cliente_id FK
+        varchar numero 
+        varchar tipo 
+        bit es_principal 
+    }
+    TICKET {
+        int ticket_id PK
+        char codigo_ticket UK
+        varchar placa FK
+        int cliente_id FK
+        int espacio_id FK
+        int turno_entrada_id FK
+        varchar tipo_alquiler 
+        datetime2 fecha_entrada 
+        varchar observacion 
+        varchar estado 
+    }
+    TIPO_DOCUMENTO {
+        int tipo_documento_id PK
+        varchar codigo UK
+        varchar nombre 
+        tinyint longitud_min 
+        tinyint longitud_max 
+        bit solo_digitos 
+    }
+    TIPO_VEHICULO {
+        int tipo_vehiculo_id PK
+        varchar nombre UK
+        bit activo 
+    }
+    TURNO_CAJA {
+        int turno_id PK
+        int usuario_id FK
+        datetime2 fecha_apertura 
+        datetime2 fecha_cierre 
+        decimal efectivo_sistema 
+        decimal efectivo_declarado 
+        decimal diferencia 
+        varchar estado 
+    }
+    USUARIO {
+        int usuario_id PK
+        int rol_id FK
+        char dni UK
+        char password_hash 
+        varchar nombres 
+        varchar apellido_paterno 
+        varchar apellido_materno 
+        varchar nombre_completo 
+        bit activo 
+        datetime2 fecha_creacion 
+    }
+    VEHICULO {
+        varchar placa PK
+        int modelo_id FK
+        int cliente_id FK
+        datetime2 fecha_registro 
+    }
+    ZONA {
+        int zona_id PK
+        int sede_id FK
+        varchar nombre 
+        varchar descripcion 
+        bit activo 
+    }
+    DEPARTAMENTO ||--o{ PROVINCIA : "tiene"
+    PROVINCIA ||--o{ DISTRITO : "tiene"
+    DISTRITO ||--o{ SEDE : "ubica"
+    SEDE ||--o{ ZONA : "se divide en"
+    ZONA ||--o{ ESPACIO : "contiene"
+    DISTRITO |o--o{ CLIENTE : "domicilia"
+    TIPO_DOCUMENTO ||--o{ CLIENTE : "identifica"
+    CLIENTE ||--o{ TELEFONO_CLIENTE : "posee"
+    CLIENTE |o--o{ VEHICULO : "es propietario"
+    MARCA ||--o{ MODELO : "fabrica"
+    MODELO ||--o{ VEHICULO : "describe"
+    TIPO_VEHICULO ||--o{ MODELO : "clasifica"
+    TIPO_VEHICULO ||--|| TARIFA : "cuesta"
+    TIPO_VEHICULO ||--o{ ESPACIO : "admite"
+    VEHICULO ||--o{ TICKET : "ingresa"
+    CLIENTE ||--o{ TICKET : "contrata"
+    ESPACIO ||--o{ TICKET : "es ocupado"
+    TURNO_CAJA ||--o{ TICKET : "registra"
+    TICKET ||--o| ALQUILER_MENSUAL : "es mensual"
+    TICKET ||--o| PAGO : "se paga"
+    TICKET ||--o| ANULACION : "se anula"
+    METODO_PAGO ||--o{ PAGO : "se usa en"
+    TURNO_CAJA ||--o{ PAGO : "cobra"
+    USUARIO ||--o{ TURNO_CAJA : "abre"
+    ROL ||--o{ USUARIO : "se asigna"
+    USUARIO ||--o{ ANULACION : "autoriza"
+    TARIFA ||--o{ AUDITORIA_TARIFA : "cambia"
+    USUARIO |o--o{ AUDITORIA_TARIFA : "modifica"
+    PAGO ||--o{ AUDITORIA_METODO_PAGO : "se corrige"
+    METODO_PAGO ||--o{ AUDITORIA_METODO_PAGO : "anterior"
+    METODO_PAGO ||--o{ AUDITORIA_METODO_PAGO : "nuevo"
+    USUARIO |o--o{ AUDITORIA_METODO_PAGO : "corrige"
