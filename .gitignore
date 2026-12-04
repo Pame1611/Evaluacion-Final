@@ -1,15 +1,39 @@
-# Compilación y binarios
+# Compilación y artefactos generados
 /build/
 /bin/
 /dist/
+/target/
+/out/
+*.class
 
-# NetBeans archivos privados de usuario
+# NetBeans
 /nbproject/private/
+*.orig
 
-# Reportes generados en pruebas
-/reportes/*.csv
+# Otros IDE
+.idea/
+.vscode/
+.settings/
+.classpath
+.project
 
-# Servidor de SQL Server de cada integrante (copiar servidor.ejemplo.txt)
+# Archivos temporales y de sistema
+*.log
+*.tmp
+*.bak
+*.swp
+*~
+~$*
+.~lock*#
+Thumbs.db
+.DS_Store
+
+# Reportes y exportaciones generadas
+/reportes/
+/exportaciones/
+*.csv
+
+# Configuración local del servidor SQL
 /servidor.txt
 
 # Bitácora local de los backups programados
